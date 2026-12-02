@@ -93,11 +93,10 @@ export function BannerCarousel({
           style={{ transform: `translate3d(-${safeSlide * 100}%, 0, 0)` }}
         >
           {banners.map((banner) => {
-            const hasUploadedPhoto = Boolean(
-              banner.imageUrl &&
-                !banner.imageUrl.startsWith("data:image/svg+xml") &&
-                !banner.subtitle
+            const hasPhoto = Boolean(
+              banner.imageUrl && !banner.imageUrl.startsWith("data:image/svg+xml")
             );
+            const photoOnly = Boolean(hasPhoto && !banner.subtitle && !banner.badge);
             const theme = ACCENT_STYLES[banner.accent || "purple"];
 
             return (
@@ -107,7 +106,7 @@ export function BannerCarousel({
                 onClick={(e) => onBannerClick?.(banner, e)}
                 className="relative block w-full h-full shrink-0 overflow-hidden"
               >
-                {hasUploadedPhoto && banner.imageUrl ? (
+                {photoOnly && banner.imageUrl ? (
                   /* Uploaded custom photo/graphic from Admin Panel */
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -117,10 +116,25 @@ export function BannerCarousel({
                     className="w-full h-full object-cover object-center select-none"
                   />
                 ) : (
-                  /* Crisp Editorial Atmospheric Slide */
+                  /* Crisp Editorial Atmospheric Slide (with optional background photo) */
                   <div
                     className={`relative w-full h-full bg-gradient-to-r ${theme.bg} flex items-center`}
                   >
+                    {hasPhoto && banner.imageUrl && (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={banner.imageUrl}
+                          alt={banner.title}
+                          draggable={false}
+                          className="pointer-events-none absolute inset-0 w-full h-full object-cover object-right sm:object-center select-none"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#15121C]/95 via-[#15121C]/80 to-[#15121C]/35"
+                        />
+                      </>
+                    )}
                     {/* Subtle micro-dot atmospheric grid */}
                     <div
                       aria-hidden="true"

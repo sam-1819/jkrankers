@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -119,9 +119,14 @@ export default function StudentDashboardPage() {
     }
   }, []);
 
-  const loadAuthenticatedWorkspace = useCallback((requireGoalStep: boolean) => {
+  const lastRefreshRef = useRef<number>(0);
+
+  const loadAuthenticatedWorkspace = useCallback((requireGoalStep: boolean, keepLanding = false) => {
     setHasToken(true);
-    setShowLanding(false);
+    if (!keepLanding) {
+      setShowLanding(false);
+    }
+    lastRefreshRef.current = Date.now();
 
     let storedGoal: PublicCategory | null = null;
     let isConfirmed = false;
@@ -161,8 +166,11 @@ export default function StudentDashboardPage() {
       });
   }, []);
 
-  const refreshLiveData = useCallback(() => {
+  const refreshLiveData = useCallback((force = false) => {
     if (!getStudentToken()) return;
+    const now = Date.now();
+    if (!force && now - lastRefreshRef.current < 15_000) return;
+    lastRefreshRef.current = now;
     Promise.all([
       studentFetch<DashboardPayload>("/api/student/dashboard"),
       studentFetch<PublicCatalogData>("/api/student/public"),
@@ -186,21 +194,23 @@ export default function StudentDashboardPage() {
       setShowLanding(true);
       return;
     }
-    loadAuthenticatedWorkspace(false);
+    const hasExplicitTab =
+      typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("tab"));
+    loadAuthenticatedWorkspace(false, !hasExplicitTab);
   }, [loadAuthenticatedWorkspace]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onFocus = () => refreshLiveData();
+    const onFocus = () => refreshLiveData(false);
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refreshLiveData]);
 
   useEffect(() => {
-    if (!goalConfirmed && hasToken) {
-      refreshLiveData();
+    if (!goalConfirmed && hasToken && data) {
+      refreshLiveData(false);
     }
-  }, [goalConfirmed, hasToken, refreshLiveData]);
+  }, [goalConfirmed, hasToken, data, refreshLiveData]);
 
   const handleLogout = () => {
     clearStudentToken();

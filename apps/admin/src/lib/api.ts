@@ -29,10 +29,13 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
 
   const token = getToken();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
       cache: "no-store",
+      signal: options.signal ?? controller.signal,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -46,10 +49,12 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     }
     return res.json() as Promise<T>;
   } catch (err) {
-    if (err instanceof TypeError) {
+    if (err instanceof TypeError || (err instanceof DOMException && err.name === "AbortError")) {
       demoFallbackActive = true;
       return mockApiRequest<T>(path, options);
     }
     throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

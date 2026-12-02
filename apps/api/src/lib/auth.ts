@@ -1,9 +1,15 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { NextFunction, Request, Response } from "express";
+import { z } from "zod";
 import { prisma } from "@jkrankers/db";
+import { getJwtSecret } from "./config";
 
-const JWT_SECRET = process.env.JWT_SECRET || "dev-jkrankers-secret-change-in-production";
+const tokenPayloadSchema = z.object({
+  userId: z.string().min(1),
+  roleCode: z.string().min(1),
+  permissions: z.array(z.string()),
+});
 
 export interface AuthPayload {
   userId: string;
@@ -23,19 +29,26 @@ export function hashPassword(password: string): string {
 
 export function verifyPassword(password: string, storedHash: string): boolean {
   const [salt, key] = storedHash.split(":");
-  if (!salt || !key) return false;
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return crypto.timingSafeEqual(Buffer.from(key, "hex"), Buffer.from(derived, "hex"));
+  if (!salt || !key || !/^[\da-f]{32}$/i.test(salt) || !/^[\da-f]{128}$/i.test(key)) {
+    return false;
+  }
+  const expected = Buffer.from(key, "hex");
+  const actual = crypto.scryptSync(password, salt, expected.length);
+  return crypto.timingSafeEqual(expected, actual);
 }
 
 export function signToken(payload: AuthPayload): string {
-  return jwt.sign(payload, JWT_SECRET, {
+  return jwt.sign(payload, getJwtSecret(), {
     expiresIn: (process.env.JWT_EXPIRES_IN || "7d") as jwt.SignOptions["expiresIn"],
+    algorithm: "HS256",
   });
 }
 
 export function verifyToken(token: string): AuthPayload {
-  return jwt.verify(token, JWT_SECRET) as AuthPayload;
+  const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+  const parsed = tokenPayloadSchema.safeParse(decoded);
+  if (!parsed.success) throw new Error("Invalid authentication token payload.");
+  return parsed.data;
 }
 
 export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -45,34 +58,36 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
     return;
   }
 
+  let decoded: AuthPayload;
   try {
-    const token = header.slice(7);
-    const decoded = verifyToken(token);
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
-      include: {
-        role: {
-          include: {
-            permissions: { include: { permission: true } },
-          },
-        },
-      },
-    });
-
-    if (!user || user.status !== "ACTIVE") {
-      res.status(401).json({ error: "User account is inactive or not found" });
-      return;
-    }
-
-    req.auth = {
-      userId: user.id,
-      roleCode: user.role.code,
-      permissions: user.role.permissions.map((rp) => rp.permission.code),
-    };
-    next();
+    decoded = verifyToken(header.slice(7));
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });
+    return;
   }
+
+  const user = await prisma.user.findUnique({
+    where: { id: decoded.userId },
+    include: {
+      role: {
+        include: {
+          permissions: { include: { permission: true } },
+        },
+      },
+    },
+  });
+
+  if (!user || user.status !== "ACTIVE") {
+    res.status(401).json({ error: "User account is inactive or not found" });
+    return;
+  }
+
+  req.auth = {
+    userId: user.id,
+    roleCode: user.role.code,
+    permissions: user.role.permissions.map((rp) => rp.permission.code),
+  };
+  next();
 }
 
 export function requirePermission(...required: string[]) {

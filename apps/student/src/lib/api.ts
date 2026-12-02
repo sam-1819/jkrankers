@@ -1,9 +1,7 @@
 import { mockStudentRequest } from "./mockApi";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-const USE_MOCK_ONLY =
-  process.env.NEXT_PUBLIC_MOCK_API === "true" ||
-  (!process.env.NEXT_PUBLIC_API_URL && process.env.NEXT_PUBLIC_MOCK_API !== "false");
+const USE_MOCK_ONLY = process.env.NEXT_PUBLIC_MOCK_API === "true";
 
 let demoFallbackActive = USE_MOCK_ONLY;
 
@@ -32,10 +30,13 @@ export async function studentFetch<T>(path: string, options: RequestInit = {}): 
   }
 
   const token = getStudentToken();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
       cache: "no-store",
+      signal: options.signal ?? controller.signal,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -48,10 +49,12 @@ export async function studentFetch<T>(path: string, options: RequestInit = {}): 
     }
     return res.json() as Promise<T>;
   } catch (err) {
-    if (err instanceof TypeError) {
+    if (err instanceof TypeError || (err instanceof DOMException && err.name === "AbortError")) {
       demoFallbackActive = true;
       return mockStudentRequest<T>(path, options);
     }
     throw err;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

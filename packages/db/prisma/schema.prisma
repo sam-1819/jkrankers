@@ -113,6 +113,8 @@ model User {
   facultyProfile Faculty?
   notifications  Notification[]
   activityLogs   ActivityLog[]
+  sentChatMessages ChatMessage[]
+  chatBlocks     ChatBlock[]
 
   @@index([roleId, status])
 }
@@ -312,6 +314,20 @@ model Schedule {
   startTime    DateTime
   endTime      DateTime
   status       ScheduleStatus  @default(SCHEDULED)
+  livePlatform String          @default("AWS")
+  liveUrl      String?
+  thumbnailUrl String?
+  boardType    String          @default("DIGITAL")
+  enableChat   Boolean         @default(true)
+  enableDoubt  Boolean         @default(true)
+  dppTitle     String?
+  dppUrl       String?
+  notesTitle   String?
+  notesUrl     String?
+  testTitle    String?
+  testUrl      String?
+  actualStartTime DateTime?
+  actualEndTime   DateTime?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
@@ -341,6 +357,7 @@ model ClassSession {
   attendances  Attendance[]
   secureVideos SecureVideo[]
   chatMessages ChatMessage[]
+  blockedUsers ChatBlock[]
   ratings      ClassRating[]
 }
 
@@ -473,13 +490,26 @@ model StudyMaterial {
 model ChatMessage {
   id           String       @id @default(cuid())
   classId      String
+  senderUserId String?
   classSession ClassSession @relation(fields: [classId], references: [id], onDelete: Cascade)
+  sender       User?        @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
   senderName   String
   senderRole   String
   message      String
   createdAt    DateTime     @default(now())
 
   @@index([classId, createdAt])
+}
+
+model ChatBlock {
+  id        String       @id @default(cuid())
+  classId   String
+  userId    String
+  class     ClassSession @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([classId, userId])
 }
 
 model ClassRating {

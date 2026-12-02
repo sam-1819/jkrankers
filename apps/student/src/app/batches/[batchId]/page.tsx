@@ -64,12 +64,18 @@ export default function BatchDescriptionPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const pub = await studentFetch<PublicBatchPayload>("/api/student/public");
+      const hasToken = Boolean(getStudentToken());
+      const [pub, dash] = await Promise.all([
+        studentFetch<PublicBatchPayload>("/api/student/public"),
+        hasToken
+          ? studentFetch<DashboardEnrollmentsPayload>("/api/student/dashboard")
+          : Promise.resolve(null),
+      ]);
+
       const found = (pub.batches || []).find((b) => b.id === batchId) || null;
       setBatch(found);
 
-      if (getStudentToken()) {
-        const dash = await studentFetch<DashboardEnrollmentsPayload>("/api/student/dashboard");
+      if (dash) {
         const matched = dash.student.enrollments.find((e) => e.batch.id === batchId)?.batch || null;
         setEnrolledBatch(matched);
         setStudentMeta({

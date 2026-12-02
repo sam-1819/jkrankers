@@ -4,7 +4,18 @@ import { AuthedRequest, requireAuth } from "../lib/auth";
 
 export const studentRouter = Router();
 
+let publicCatalogCache: { expiresAt: number; payload: unknown } | null = null;
+
+export function invalidateStudentPublicCache() {
+  publicCatalogCache = null;
+}
+
 studentRouter.get("/public", async (_req, res) => {
+  if (publicCatalogCache && publicCatalogCache.expiresAt > Date.now()) {
+    res.json(publicCatalogCache.payload);
+    return;
+  }
+
   const [banners, categories, batches, siteSettings] = await Promise.all([
     prisma.banner.findMany({
       where: { isActive: true },
@@ -32,7 +43,7 @@ studentRouter.get("/public", async (_req, res) => {
     prisma.siteSettings.findUnique({ where: { id: "default" } }),
   ]);
 
-  res.json({
+  const payload = {
     banners,
     categories,
     batches: batches.map((b) => ({
@@ -54,7 +65,10 @@ studentRouter.get("/public", async (_req, res) => {
       highlights: ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"],
     })),
     siteSettings: siteSettings || undefined,
-  });
+  };
+
+  publicCatalogCache = { expiresAt: Date.now() + 30_000, payload };
+  res.json(payload);
 });
 
 studentRouter.use(requireAuth);
@@ -164,44 +178,45 @@ studentRouter.post("/enroll", async (req: AuthedRequest, res) => {
     });
   }
 
-  const updatedStudent = await prisma.student.findUnique({
-    where: { userId: req.auth!.userId },
-    include: {
-      user: { select: { name: true, mobile: true, userCode: true, email: true } },
-      enrollments: {
-        where: { status: "ACTIVE" },
-        include: {
-          batch: {
-            include: {
-              category: true,
-              course: true,
-              schedules: {
-                include: {
-                  subject: true,
-                  faculty: { include: { user: { select: { name: true, avatarUrl: true } } } },
-                  channel: { select: { playbackUrl: true } },
-                  classSession: { select: { id: true, liveStatus: true, recordingStatus: true } },
+  const [updatedStudent, notifications] = await Promise.all([
+    prisma.student.findUnique({
+      where: { userId: req.auth!.userId },
+      include: {
+        user: { select: { name: true, mobile: true, userCode: true, email: true } },
+        enrollments: {
+          where: { status: "ACTIVE" },
+          include: {
+            batch: {
+              include: {
+                category: true,
+                course: true,
+                schedules: {
+                  include: {
+                    subject: true,
+                    faculty: { include: { user: { select: { name: true, avatarUrl: true } } } },
+                    channel: { select: { playbackUrl: true } },
+                    classSession: { select: { id: true, liveStatus: true, recordingStatus: true } },
+                  },
+                  orderBy: { startTime: "desc" },
                 },
-                orderBy: { startTime: "desc" },
+                secureVideos: { where: { isPublished: true }, orderBy: { createdAt: "desc" } },
+                studyMaterials: { where: { isPublished: true }, orderBy: { createdAt: "desc" } },
               },
-              secureVideos: { where: { isPublished: true }, orderBy: { createdAt: "desc" } },
-              studyMaterials: { where: { isPublished: true }, orderBy: { createdAt: "desc" } },
             },
           },
         },
+        payments: {
+          include: { batch: { select: { name: true } } },
+          orderBy: { createdAt: "desc" },
+        },
       },
-      payments: {
-        include: { batch: { select: { name: true } } },
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
-
-  const notifications = await prisma.notification.findMany({
-    where: { OR: [{ userId: req.auth!.userId }, { targetRole: "STUDENT" }, { targetRole: null }] },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-  });
+    }),
+    prisma.notification.findMany({
+      where: { OR: [{ userId: req.auth!.userId }, { targetRole: "STUDENT" }, { targetRole: null }] },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+  ]);
 
   res.json({ student: updatedStudent, notifications });
 });

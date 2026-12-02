@@ -30,8 +30,8 @@ export default function StudentLoginPage() {
         </div>
       </header>
 
-      {/* Main Split Graphic + Login Card */}
-      <main className="w-full max-w-3xl mx-auto my-auto py-6">
+      {/* Main Centered Login Card */}
+      <main className="w-full max-w-3xl mx-auto my-auto py-6 flex justify-center">
         <StudentAuthPanel
           onSuccess={() => {
             try {
