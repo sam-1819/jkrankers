@@ -11,7 +11,7 @@ const themeInitScript = `
 (function() {
   try {
     var saved = localStorage.getItem('jkr_student_theme');
-    var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var dark = saved === 'dark';
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.style.setProperty('color-scheme', dark ? 'dark' : 'light');
   } catch (e) {}
@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <meta name="theme-color" content="#111118" />
+        <meta name="theme-color" content="#FFFFFF" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
