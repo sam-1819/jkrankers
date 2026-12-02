@@ -58,13 +58,15 @@ adminOpsRouter.get("/dashboard", requirePermission("reports:view"), async (_req,
 });
 
 adminOpsRouter.get("/payments", requirePermission("payments:manage"), async (_req, res) => {
-  const payments = await prisma.payment.findMany({
-    include: {
-      student: { include: { user: { select: { name: true, mobile: true } } } },
-      batch: { select: { name: true, code: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const payments = await withReadCache("admin:payments", 45_000, () =>
+    prisma.payment.findMany({
+      include: {
+        student: { include: { user: { select: { name: true, mobile: true } } } },
+        batch: { select: { name: true, code: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    })
+  );
   res.json(payments);
 });
 

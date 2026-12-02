@@ -1,4 +1,5 @@
 const cache = new Map<string, { value: unknown; expiresAt: number }>();
+const inflight = new Map<string, Promise<unknown>>();
 
 export async function withReadCache<T>(
   key: string,
@@ -9,9 +10,20 @@ export async function withReadCache<T>(
   if (hit && hit.expiresAt > Date.now()) {
     return hit.value as T;
   }
-  const value = await loader();
-  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
-  return value;
+  const pending = inflight.get(key);
+  if (pending) {
+    return pending as Promise<T>;
+  }
+  const promise = loader()
+    .then((value) => {
+      cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      return value;
+    })
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
 }
 
 export function invalidateReadCache(prefix?: string): void {

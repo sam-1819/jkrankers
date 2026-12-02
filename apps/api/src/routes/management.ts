@@ -397,23 +397,24 @@ managementRouter.get(
   "/faculty",
   requireAnyPermission("faculty:manage", "batches:manage", "schedules:manage"),
   async (_req, res) => {
-    const faculty = await prisma.faculty.findMany({
-      include: {
-        user: {
-          select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true },
+    const result = await withReadCache("mgmt:faculty", 60_000, async () => {
+      const faculty = await prisma.faculty.findMany({
+        include: {
+          user: {
+            select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true },
+          },
+          facultySubjects: { include: { subject: { select: { id: true, name: true } } } },
+          batchSubjects: { include: { batch: true, subject: true } },
+          _count: { select: { schedules: true } },
         },
-        facultySubjects: { include: { subject: { select: { id: true, name: true } } } },
-        batchSubjects: { include: { batch: true, subject: true } },
-        _count: { select: { schedules: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    res.json(
-      faculty.map(({ facultySubjects, ...item }) => ({
+        orderBy: { createdAt: "desc" },
+      });
+      return faculty.map(({ facultySubjects, ...item }) => ({
         ...item,
         subjects: facultySubjects.map(({ subject }) => subject),
-      }))
-    );
+      }));
+    });
+    res.json(result);
   }
 );
 

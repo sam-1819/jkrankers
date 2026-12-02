@@ -106,6 +106,11 @@ initRealtime(server, allowedOrigins);
 
 server.listen(port, () => {
   console.log(`JK Rankers API & Realtime server listening on http://localhost:${port}`);
+  if (!useLocalJsonDb) {
+    prisma.$connect().catch((err) => {
+      console.error("Prisma warm-up failed:", err instanceof Error ? err.message : err);
+    });
+  }
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
