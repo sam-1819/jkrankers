@@ -1,0 +1,9 @@
+{
+  "name": "JK Rankers Student",
+  "short_name": "JK Rankers",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#15121C",
+  "theme_color": "#873BFA",
+  "description": "JK Rankers Student Learning Platform"
+}

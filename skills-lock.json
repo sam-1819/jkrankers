@@ -1,0 +1,89 @@
+{
+  "version": 2,
+  "skills": {
+    "awwwards-atlas": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-atlas/SKILL.md",
+      "computedHash": "4932ef8e9bd6849879100bd3ec5055d837437e55c6893171663de9dbc9fea823"
+    },
+    "awwwards-design-md": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-design-md/SKILL.md",
+      "computedHash": "e21eb99f8461cbda005af037b984b4c84f0d58597a1c33188568e52db4ddaa4f"
+    },
+    "awwwards-doctor": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-doctor/SKILL.md",
+      "computedHash": "8cab3b08bc1bade78f32c2192c0829ac2ce373b1d5c38233161cff2fb8ea7cde"
+    },
+    "awwwards-inspiration": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-inspiration/SKILL.md",
+      "computedHash": "c0c1586555ee1d0116b40a151c9cc062e16a04028e8321aa77541b135b5b78cf"
+    },
+    "awwwards-motion-study": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-motion-study/SKILL.md",
+      "computedHash": "0f3f176ae00c3bbbe5a0fecdb1c7dd4baa7b5e7139a27cd6399e23ffc41d2f20"
+    },
+    "awwwards-section-loop": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-section-loop/SKILL.md",
+      "computedHash": "f9925222d8d55ca0ff0717a8eb1cb28600812e15c8bbf06e7e2866e7ca89f77e"
+    },
+    "awwwards-setup": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/awwwards-setup/SKILL.md",
+      "computedHash": "e0b8a3df415c32ba85112b1695cb1dd21c6dc1842dbcb0f4967f1913131cf017"
+    },
+    "gravitas": {
+      "source": "udaysharmadev/Gravitas",
+      "commit": "e05c131384608f290c5ebb58b6081c12e0567b6b",
+      "sourceType": "github",
+      "skillPath": "skills/gravitas/SKILL.md",
+      "computedHash": "cb4c242a6cdd9f0f4760a7484cb7f6a1e4ba984fc38956b1a2a96c1e31081499"
+    },
+    "migrate-radix-to-base": {
+      "source": "shadcn-ui/ui",
+      "commit": "c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7",
+      "sourceType": "github",
+      "skillPath": "skills/migrate-radix-to-base/SKILL.md",
+      "computedHash": "7644de21e9aa533904def58c30f809ae6574c3cabc6396ab8b03dee751e8ffbe"
+    },
+    "motion-authoring": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/motion-authoring/SKILL.md",
+      "computedHash": "e7978042c7acae8f189234d6ed4b8d19ca3111942bb51b7be03d015e427b27b7"
+    },
+    "recreate": {
+      "source": "INSANE0777/awwwards-skills",
+      "commit": "d32273727c6d882b639ec46b669d1e04343ffcf1",
+      "sourceType": "github",
+      "skillPath": "skills/recreate/SKILL.md",
+      "computedHash": "f67572ac2065d709302f0ead8058ac615079a980ca5613cbfd0275c049eaefe7"
+    },
+    "shadcn": {
+      "source": "shadcn-ui/ui",
+      "commit": "c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7",
+      "sourceType": "github",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8"
+    }
+  }
+}

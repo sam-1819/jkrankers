@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@source "../";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root {
+  --jkr-purple: #873BFA;
+  --jkr-lime: #B5EB00;
+  --jkr-dark: #15121C;
+  --jkr-surface: #211C2B;
+  color-scheme: light;
+}
+
+html.dark {
+  --jkr-dark: #09090E;
+  --jkr-surface: #121218;
+  --jkr-surface-elevated: #191920;
+  --jkr-border: rgba(255, 255, 255, 0.10);
+  --jkr-text: #F7F7FA;
+  --jkr-muted: #A8A5B2;
+  --jkr-purple-soft: #A98AF8;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #FFFFFF;
+  color: #15121C;
+  font-family: "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html.dark,
+html.dark body {
+  background-color: var(--jkr-dark);
+  background-image: none;
+  color: var(--jkr-text);
+}
+
+.classroom-range {
+  --range-progress: 0%;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.classroom-range:focus-visible {
+  outline: 2px solid #a98af8;
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
+
+.classroom-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    #873bfa 0%,
+    #a98af8 var(--range-progress),
+    rgba(255, 255, 255, 0.14) var(--range-progress),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+.classroom-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.classroom-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #873bfa, #a98af8);
+}
+
+.classroom-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 2px solid #ffffff;
+  border-radius: 9999px;
+  background: #873bfa;
+  box-shadow: 0 0 0 2px rgba(135, 59, 250, 0.2);
+}
+
+.classroom-range::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: 2px solid #ffffff;
+  border-radius: 9999px;
+  background: #873bfa;
+  box-shadow: 0 0 0 2px rgba(135, 59, 250, 0.2);
+}
+
+.classroom-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.classroom-range:disabled::-webkit-slider-thumb,
+.classroom-range:disabled::-moz-range-thumb {
+  border-color: #a1a1aa;
+  background: #71717a;
+  box-shadow: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(21, 18, 28, 0.18);
+  border-radius: 9999px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
