@@ -140,11 +140,11 @@ export default function BatchDescriptionPage() {
 
   const goToStudyTab = () => {
     if (!batch) return;
-    router.push(`/?tab=study&batchId=${batch.id}`);
+    router.push(`/study?batchId=${batch.id}`);
   };
 
   const handleSidebarTabSelect = (nextTab: StudentNavSection) => {
-    router.push(`/?tab=${nextTab}`);
+    router.push(`/${nextTab}`);
   };
 
   const handleChangeGoal = () => {
@@ -193,7 +193,7 @@ export default function BatchDescriptionPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <Link
-          href="/?tab=batches"
+          href="/batches"
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 -ml-2 rounded-xl text-xs font-semibold text-zinc-600 hover:text-[#15121C] hover:bg-zinc-100 dark:text-white/75 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />

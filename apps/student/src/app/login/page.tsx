@@ -37,7 +37,7 @@ export default function StudentLoginPage() {
             try {
               localStorage.removeItem("jkr_student_goal_confirmed");
             } catch {}
-            router.replace("/");
+            router.replace("/batches");
           }}
         />
       </main>
