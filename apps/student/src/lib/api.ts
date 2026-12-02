@@ -26,7 +26,13 @@ export function clearStudentToken() {
 }
 
 export async function studentFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  if (USE_MOCK_ONLY) {
+  const isRemoteHostUsingLocalhostApi =
+    typeof window !== "undefined" &&
+    API_BASE.includes("localhost") &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1";
+
+  if (USE_MOCK_ONLY || isRemoteHostUsingLocalhostApi) {
     demoFallbackActive = true;
     return mockStudentRequest<T>(path, options);
   }

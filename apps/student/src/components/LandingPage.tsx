@@ -338,7 +338,14 @@ export function LandingPage({
       </header>
 
       {/* Full-Width Smooth Sliding Editorial Carousel */}
-      <BannerCarousel banners={activeBanners} bgClassName="bg-[#15121C]" />
+      {catalog === null ? (
+        <div
+          aria-hidden="true"
+          className="w-full h-[180px] sm:h-[210px] md:h-[236px] bg-[#15121C] border-b border-white/10 animate-pulse"
+        />
+      ) : (
+        <BannerCarousel banners={activeBanners} bgClassName="bg-[#15121C]" />
+      )}
 
       {/* Editorial Atmospheric Hero */}
       <section className="relative overflow-hidden bg-[radial-gradient(65%_55%_at_50%_0%,rgba(135,59,250,0.07),transparent)] dark:bg-[radial-gradient(65%_55%_at_50%_0%,rgba(135,59,250,0.16),transparent)]">

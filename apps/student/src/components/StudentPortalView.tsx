@@ -21,7 +21,8 @@ import {
   X,
 } from "lucide-react";
 import { BatchCard } from "@/components/BatchCard";
-import { LandingPage, PublicBatch, PublicCategory } from "@/components/LandingPage";
+import { BannerCarousel } from "@/components/BannerCarousel";
+import { LandingPage, PublicBanner, PublicBatch, PublicCategory } from "@/components/LandingPage";
 import { LiveClassCard } from "@/components/LiveClassCard";
 import { SelectGoalView } from "@/components/SelectGoalView";
 import { StudyHub } from "@/components/StudyHub";
@@ -74,6 +75,7 @@ interface DashboardPayload {
 }
 
 interface PublicCatalogData {
+  banners?: PublicBanner[];
   categories: PublicCategory[];
   batches: PublicBatch[];
 }
@@ -95,7 +97,7 @@ export function StudentPortalView({
 }) {
   const router = useRouter();
   const [data, setData] = useState<DashboardPayload | null>(null);
-  const [catalog, setCatalog] = useState<PublicCatalogData>({ categories: [], batches: [] });
+  const [catalog, setCatalog] = useState<PublicCatalogData>({ banners: [], categories: [], batches: [] });
   const [hasToken, setHasToken] = useState(false);
   const [showLanding, setShowLanding] = useState(allowLanding);
   const [goalConfirmed, setGoalConfirmed] = useState(false);
@@ -161,6 +163,7 @@ export function StudentPortalView({
       .then(([dash, pub]) => {
         setData(dash);
         setCatalog({
+          banners: pub.banners || [],
           categories: pub.categories || [],
           batches: pub.batches || [],
         });
@@ -184,6 +187,7 @@ export function StudentPortalView({
       .then(([dash, pub]) => {
         setData(dash);
         setCatalog({
+          banners: pub.banners || [],
           categories: pub.categories || [],
           batches: pub.batches || [],
         });
@@ -440,8 +444,20 @@ export function StudentPortalView({
             )
           : catalogBatchesForGoal;
 
+        const activeBanners = (catalog.banners || []).filter(
+          (b) =>
+            b.isActive !== false &&
+            (Boolean(b.imageUrl) || Boolean(b.title)) &&
+            (b.platform === undefined || b.platform === "ALL" || b.platform === "WEB")
+        );
+
         return (
           <div className="flex flex-col gap-5">
+            {activeBanners.length > 0 && (
+              <div className="rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-white/10">
+                <BannerCarousel banners={activeBanners} bgClassName="bg-[#15121C]" />
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-base font-bold text-[#15121C] dark:text-white">
