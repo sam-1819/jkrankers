@@ -8,7 +8,11 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@jkrankers/shared": ["../../packages/shared/src/index.ts"]
+    }
   },
   "include": ["src", "electron"]
 }

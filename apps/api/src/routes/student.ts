@@ -61,13 +61,21 @@ studentRouter.get("/public", async (_req, res) => {
       startDate: b.startDate.toISOString(),
       endDate: b.endDate ? b.endDate.toISOString() : undefined,
       thumbnailUrl: b.thumbnailUrl || "",
-      faculty: b.subjects.find((bs) => bs.faculty)?.faculty?.user.name || "JK Rankers Academic Faculty",
-      highlights: ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"],
+      faculty:
+        Array.isArray(b.facultyProfiles) && b.facultyProfiles.length > 0
+          ? (b.facultyProfiles as { name?: string }[]).map((f) => f.name).filter(Boolean).join(", ") ||
+            "JK Rankers Academic Faculty"
+          : b.subjects.find((bs) => bs.faculty)?.faculty?.user.name || "JK Rankers Academic Faculty",
+      facultyProfiles: Array.isArray(b.facultyProfiles) ? b.facultyProfiles : [],
+      highlights:
+        Array.isArray(b.highlights) && b.highlights.length > 0
+          ? (b.highlights as string[])
+          : ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"],
     })),
     siteSettings: siteSettings || undefined,
   };
 
-  publicCatalogCache = { expiresAt: Date.now() + 30_000, payload };
+  publicCatalogCache = { expiresAt: Date.now() + 300_000, payload };
   res.json(payload);
 });
 
@@ -155,26 +163,29 @@ studentRouter.post("/enroll", async (req: AuthedRequest, res) => {
     res.status(404).json({ error: "Batch not found" });
     return;
   }
+  if (!batch.isActive || batch.visibility === "HIDDEN") {
+    res.status(404).json({ error: "Batch is not available for enrollment." });
+    return;
+  }
 
-  await prisma.enrollment.upsert({
+  const existingEnrollment = await prisma.enrollment.findUnique({
     where: { studentId_batchId: { studentId: student.id, batchId: batch.id } },
-    update: { status: "ACTIVE" },
-    create: { studentId: student.id, batchId: batch.id, status: "ACTIVE" },
+    select: { status: true, expiresAt: true },
   });
+  const alreadyEnrolled =
+    existingEnrollment?.status === "ACTIVE" &&
+    (!existingEnrollment.expiresAt || existingEnrollment.expiresAt > new Date());
 
-  const existingPayment = await prisma.payment.findFirst({
-    where: { studentId: student.id, batchId: batch.id, status: "PAID" },
-  });
-  if (!existingPayment) {
-    await prisma.payment.create({
-      data: {
-        transactionId: `TXN-${Date.now()}`,
-        studentId: student.id,
-        batchId: batch.id,
-        amount: batch.fee,
-        status: "PAID",
-        paidAt: new Date(),
-      },
+  if (!alreadyEnrolled && batch.fee.greaterThan(0)) {
+    res.status(503).json({ error: "Payment processing is not configured. Enrollment has not been activated." });
+    return;
+  }
+
+  if (!alreadyEnrolled) {
+    await prisma.enrollment.upsert({
+      where: { studentId_batchId: { studentId: student.id, batchId: batch.id } },
+      update: { status: "ACTIVE", expiresAt: null },
+      create: { studentId: student.id, batchId: batch.id, status: "ACTIVE" },
     });
   }
 

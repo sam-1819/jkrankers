@@ -12,6 +12,14 @@ export interface DemoVideoItem {
   videoUrl: string;
 }
 
+export interface BatchFacultyProfile {
+  id: string;
+  name: string;
+  subject: string;
+  experience: string;
+  photoUrl?: string;
+}
+
 export interface BatchCardData {
   id: string;
   categoryId?: string;
@@ -28,6 +36,7 @@ export interface BatchCardData {
   startDate: string;
   endDate?: string;
   faculty: string;
+  facultyProfiles?: BatchFacultyProfile[];
   highlights: string[];
   demoVideos?: DemoVideoItem[];
 }
@@ -64,7 +73,10 @@ export function BatchCard({
   return (
     <div className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/90 dark:border-white/10 overflow-hidden flex flex-col justify-between shadow-[0_2px_10px_-4px_rgba(21,18,28,0.06)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.18)] hover:shadow-[0_14px_30px_-12px_rgba(135,59,250,0.16)] transition-all duration-200 group">
       {/* Clean 16:9 Thumbnail */}
-      <div className="relative aspect-video w-full overflow-hidden bg-[#15121C]">
+      <div
+        onClick={onExplore}
+        className={`relative aspect-video w-full overflow-hidden bg-[#15121C] ${onExplore ? "cursor-pointer" : ""}`}
+      >
         {batch.thumbnailUrl ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
@@ -115,7 +127,12 @@ export function BatchCard({
           </div>
 
           {/* Batch Title */}
-          <h3 className="text-[15px] sm:text-base font-bold tracking-tight text-[#15121C] dark:text-white leading-snug line-clamp-1">
+          <h3
+            onClick={onExplore}
+            className={`text-[15px] sm:text-base font-bold tracking-tight text-[#15121C] dark:text-white leading-snug line-clamp-1 ${
+              onExplore ? "cursor-pointer hover:text-[#873BFA] dark:hover:text-[#B5EB00] transition-colors" : ""
+            }`}
+          >
             {batch.name}
           </h3>
 

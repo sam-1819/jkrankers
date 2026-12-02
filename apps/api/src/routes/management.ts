@@ -1,20 +1,55 @@
 import { Router } from "express";
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { prisma } from "@jkrankers/db";
-import { requireAuth, requirePermission } from "../lib/auth";
+import {
+  AuthedRequest,
+  hashPassword,
+  requireAuth,
+  requireAnyPermission,
+  requirePermission,
+} from "../lib/auth";
 import { createPresignedUploadUrl } from "../lib/s3";
+import { invalidateStudentPublicCache } from "./student";
+import { invalidateReadCache, withReadCache } from "../lib/readCache";
+
+const facultyProfileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subject: z.string(),
+  experience: z.string(),
+  photoUrl: z.string().optional().default(""),
+});
 
 export const managementRouter = Router();
 managementRouter.use(requireAuth);
 
-// --- Batch Categories ---
-managementRouter.get("/categories", async (_req, res) => {
-  const categories = await prisma.batchCategory.findMany({
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { _count: { select: { courses: true, batches: true } } },
-  });
-  res.json(categories);
+// Auto-invalidate management read cache on any mutation
+managementRouter.use((req, res, next) => {
+  if (req.method !== "GET") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) {
+        invalidateReadCache("mgmt:");
+      }
+    });
+  }
+  next();
 });
+
+// --- Batch Categories ---
+managementRouter.get(
+  "/categories",
+  requireAnyPermission("categories:manage", "batches:manage"),
+  async (_req, res) => {
+  const categories = await withReadCache("mgmt:categories", 60_000, () =>
+    prisma.batchCategory.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { courses: true, batches: true } } },
+    })
+  );
+  res.json(categories);
+  }
+);
 
 managementRouter.post("/categories", requirePermission("categories:manage"), async (req, res) => {
   const parsed = z
@@ -57,8 +92,20 @@ managementRouter.patch("/categories/:id", requirePermission("categories:manage")
   res.json(updated);
 });
 
+managementRouter.delete("/categories/:id", requirePermission("categories:manage"), async (req, res) => {
+  const deleted = await prisma.batchCategory.deleteMany({ where: { id: String(req.params.id) } });
+  if (!deleted.count) {
+    res.status(404).json({ error: "Category not found." });
+    return;
+  }
+  res.json({ ok: true });
+});
+
 // --- Courses ---
-managementRouter.get("/courses", async (req, res) => {
+managementRouter.get(
+  "/courses",
+  requireAnyPermission("courses:manage", "batches:manage"),
+  async (req, res) => {
   const categoryId = req.query.categoryId ? String(req.query.categoryId) : undefined;
   const courses = await prisma.course.findMany({
     where: categoryId ? { categoryId } : undefined,
@@ -67,7 +114,8 @@ managementRouter.get("/courses", async (req, res) => {
       _count: { select: { batches: true, subjects: true } },
     },
     orderBy: { createdAt: "desc" },
-  });
+    }
+  );
   res.json(courses);
 });
 
@@ -90,20 +138,26 @@ managementRouter.post("/courses", requirePermission("courses:manage"), async (re
 });
 
 // --- Subjects ---
-managementRouter.get("/subjects", async (_req, res) => {
-  const subjects = await prisma.subject.findMany({
-    include: { course: { select: { id: true, title: true } } },
-    orderBy: { name: "asc" },
-  });
+managementRouter.get(
+  "/subjects",
+  requireAnyPermission("courses:manage", "batches:manage", "faculty:manage"),
+  async (_req, res) => {
+  const subjects = await withReadCache("mgmt:subjects", 60_000, () =>
+    prisma.subject.findMany({
+      include: { course: { select: { id: true, title: true } } },
+      orderBy: { name: "asc" },
+    })
+  );
   res.json(subjects);
-});
+  }
+);
 
 managementRouter.post("/subjects", requirePermission("courses:manage"), async (req, res) => {
   const parsed = z
     .object({
       courseId: z.string().optional(),
       name: z.string().min(2),
-      code: z.string().min(2),
+      code: z.string().min(2).optional().or(z.literal("")),
       description: z.string().optional(),
     })
     .safeParse(req.body);
@@ -111,28 +165,55 @@ managementRouter.post("/subjects", requirePermission("courses:manage"), async (r
     res.status(400).json({ error: parsed.error.flatten() });
     return;
   }
-  const created = await prisma.subject.create({ data: parsed.data });
+  const cleanName = parsed.data.name.trim();
+  const prefix = cleanName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase() || "SUB";
+  const finalCode =
+    parsed.data.code && parsed.data.code.trim().length >= 2
+      ? parsed.data.code.trim().toUpperCase()
+      : `${prefix}-${Date.now().toString().slice(-4)}`;
+
+  const existing = await prisma.subject.findUnique({ where: { code: finalCode } });
+  if (existing) {
+    res.status(400).json({ error: `Subject code "${finalCode}" already exists.` });
+    return;
+  }
+
+  const created = await prisma.subject.create({
+    data: {
+      courseId: parsed.data.courseId || null,
+      name: cleanName,
+      code: finalCode,
+      description: parsed.data.description?.trim() || null,
+    },
+  });
   res.status(201).json(created);
 });
 
+managementRouter.delete("/subjects/:id", requirePermission("courses:manage"), async (req, res) => {
+  await prisma.subject.delete({ where: { id: String(req.params.id) } });
+  res.json({ ok: true });
+});
+
 // --- Batches ---
-managementRouter.get("/batches", async (req, res) => {
+managementRouter.get("/batches", requirePermission("batches:manage"), async (req, res) => {
   const categoryId = req.query.categoryId ? String(req.query.categoryId) : undefined;
-  const batches = await prisma.batch.findMany({
-    where: categoryId ? { categoryId } : undefined,
-    include: {
-      category: true,
-      course: true,
-      subjects: {
-        include: {
-          subject: true,
-          faculty: { include: { user: { select: { id: true, name: true, mobile: true } } } },
+  const batches = await withReadCache(`mgmt:batches:${categoryId || "all"}`, 60_000, () =>
+    prisma.batch.findMany({
+      where: categoryId ? { categoryId } : undefined,
+      include: {
+        category: true,
+        course: true,
+        subjects: {
+          include: {
+            subject: true,
+            faculty: { include: { user: { select: { id: true, name: true, mobile: true } } } },
+          },
         },
+        _count: { select: { enrollments: true, schedules: true } },
       },
-      _count: { select: { enrollments: true, schedules: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    })
+  );
   res.json(batches);
 });
 
@@ -151,7 +232,9 @@ managementRouter.post("/batches", requirePermission("batches:manage"), async (re
       endDate: z.string().optional(),
       fee: z.number().nonnegative().optional(),
       discount: z.number().int().min(0).max(100).optional(),
-      visibility: z.enum(["PUBLIC", "HIDDEN"]).optional(),
+      visibility: z.string().optional(),
+      facultyProfiles: z.array(facultyProfileSchema).optional(),
+      highlights: z.array(z.string()).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
@@ -192,8 +275,11 @@ managementRouter.post("/batches", requirePermission("batches:manage"), async (re
       fee: parsed.data.fee ?? 0,
       discount: parsed.data.discount ?? 0,
       visibility: parsed.data.visibility || "PUBLIC",
+      facultyProfiles: parsed.data.facultyProfiles ?? [],
+      highlights: parsed.data.highlights ?? [],
     },
   });
+  invalidateStudentPublicCache();
   res.status(201).json(created);
 });
 
@@ -211,7 +297,9 @@ managementRouter.patch("/batches/:id", requirePermission("batches:manage"), asyn
       endDate: z.string().optional(),
       fee: z.number().nonnegative().optional(),
       discount: z.number().int().min(0).max(100).optional(),
-      visibility: z.enum(["PUBLIC", "HIDDEN"]).optional(),
+      visibility: z.string().optional(),
+      facultyProfiles: z.array(facultyProfileSchema).optional(),
+      highlights: z.array(z.string()).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
@@ -235,13 +323,17 @@ managementRouter.patch("/batches/:id", requirePermission("batches:manage"), asyn
       ...(parsed.data.fee !== undefined ? { fee: parsed.data.fee } : {}),
       ...(parsed.data.discount !== undefined ? { discount: parsed.data.discount } : {}),
       ...(parsed.data.visibility !== undefined ? { visibility: parsed.data.visibility } : {}),
+      ...(parsed.data.facultyProfiles !== undefined ? { facultyProfiles: parsed.data.facultyProfiles } : {}),
+      ...(parsed.data.highlights !== undefined ? { highlights: parsed.data.highlights } : {}),
     },
   });
+  invalidateStudentPublicCache();
   res.json(updated);
 });
 
 managementRouter.delete("/batches/:id", requirePermission("batches:manage"), async (req, res) => {
   await prisma.batch.delete({ where: { id: String(req.params.id) } });
+  invalidateStudentPublicCache();
   res.json({ ok: true });
 });
 
@@ -301,22 +393,238 @@ managementRouter.post("/enrollments", requirePermission("batches:manage"), async
 });
 
 // --- Faculty ---
-managementRouter.get("/faculty", async (_req, res) => {
-  const faculty = await prisma.faculty.findMany({
-    include: {
-      user: {
-        select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true },
+managementRouter.get(
+  "/faculty",
+  requireAnyPermission("faculty:manage", "batches:manage", "schedules:manage"),
+  async (_req, res) => {
+    const faculty = await prisma.faculty.findMany({
+      include: {
+        user: {
+          select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true },
+        },
+        facultySubjects: { include: { subject: { select: { id: true, name: true } } } },
+        batchSubjects: { include: { batch: true, subject: true } },
+        _count: { select: { schedules: true } },
       },
-      batchSubjects: { include: { batch: true, subject: true } },
-      _count: { select: { schedules: true } },
-    },
-    orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json(
+      faculty.map(({ facultySubjects, ...item }) => ({
+        ...item,
+        subjects: facultySubjects.map(({ subject }) => subject),
+      }))
+    );
+  }
+);
+
+managementRouter.post("/faculty", requirePermission("faculty:manage"), async (req: AuthedRequest, res) => {
+  const parsed = z
+    .object({
+      name: z.string().trim().min(2).max(100),
+      mobile: z.string().trim().regex(/^\+?[0-9()\-\s]{8,18}$/),
+      email: z.string().trim().email().optional().or(z.literal("")),
+      password: z.string().min(8).max(128),
+      employeeCode: z.string().trim().max(32).optional(),
+      status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]).default("ACTIVE"),
+      subjectIds: z.array(z.string().min(1)).max(100).default([]),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+
+  const subjectIds = [...new Set(parsed.data.subjectIds)];
+  const subjects = await prisma.subject.findMany({
+    where: { id: { in: subjectIds } },
+    select: { id: true },
   });
-  res.json(faculty);
+  if (subjects.length !== subjectIds.length) {
+    res.status(400).json({ error: "One or more selected subjects do not exist." });
+    return;
+  }
+  const facultyRole = await prisma.role.findUnique({
+    where: { code: "FACULTY" },
+    select: { id: true },
+  });
+  if (!facultyRole) {
+    res.status(503).json({ error: "Faculty role is not configured. Run the database seed first." });
+    return;
+  }
+
+  const uniqueCode = randomBytes(6).toString("hex").toUpperCase();
+  const faculty = await prisma.$transaction(async (tx) => {
+    const createdUser = await tx.user.create({
+      data: {
+        userCode: `JKR-USR-${uniqueCode}`,
+        name: parsed.data.name,
+        mobile: parsed.data.mobile,
+        email: parsed.data.email || null,
+        passwordHash: hashPassword(parsed.data.password),
+        roleId: facultyRole.id,
+        status: parsed.data.status,
+        facultyProfile: {
+          create: {
+            employeeCode: parsed.data.employeeCode?.trim() || `FAC-${uniqueCode}`,
+          },
+        },
+      },
+      select: { id: true, facultyProfile: { select: { id: true } } },
+    });
+
+    if (subjectIds.length) {
+      await tx.facultySubject.createMany({
+        data: subjectIds.map((subjectId) => ({ facultyId: createdUser.facultyProfile!.id, subjectId })),
+      });
+    }
+    await tx.activityLog.create({
+      data: {
+        actorUserId: req.auth!.userId,
+        action: "FACULTY_CREATED",
+        entityType: "Faculty",
+        entityId: createdUser.facultyProfile!.id,
+      },
+    });
+    return tx.faculty.findUniqueOrThrow({
+      where: { id: createdUser.facultyProfile!.id },
+      include: {
+        user: { select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true } },
+        facultySubjects: { include: { subject: { select: { id: true, name: true } } } },
+        batchSubjects: { include: { batch: true, subject: true } },
+        _count: { select: { schedules: true } },
+      },
+    });
+  });
+
+  const { facultySubjects, ...result } = faculty;
+  res.status(201).json({ ...result, subjects: facultySubjects.map(({ subject }) => subject) });
+});
+
+managementRouter.patch("/faculty/:id", requirePermission("faculty:manage"), async (req: AuthedRequest, res) => {
+  const parsed = z
+    .object({
+      name: z.string().trim().min(2).max(100).optional(),
+      mobile: z.string().trim().regex(/^\+?[0-9()\-\s]{8,18}$/).optional(),
+      email: z.string().trim().email().optional().or(z.literal("")),
+      employeeCode: z.string().trim().max(32).optional(),
+      status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]).optional(),
+      subjectIds: z.array(z.string().min(1)).max(100).optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const facultyId = String(req.params.id);
+  const existing = await prisma.faculty.findUnique({
+    where: { id: facultyId },
+    select: { id: true, userId: true },
+  });
+  if (!existing) {
+    res.status(404).json({ error: "Faculty member not found." });
+    return;
+  }
+
+  const subjectIds = parsed.data.subjectIds ? [...new Set(parsed.data.subjectIds)] : undefined;
+  if (subjectIds) {
+    const subjects = await prisma.subject.findMany({
+      where: { id: { in: subjectIds } },
+      select: { id: true },
+    });
+    if (subjects.length !== subjectIds.length) {
+      res.status(400).json({ error: "One or more selected subjects do not exist." });
+      return;
+    }
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (parsed.data.name !== undefined || parsed.data.mobile !== undefined || parsed.data.email !== undefined || parsed.data.status !== undefined) {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: {
+          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+          ...(parsed.data.mobile !== undefined ? { mobile: parsed.data.mobile } : {}),
+          ...(parsed.data.email !== undefined ? { email: parsed.data.email || null } : {}),
+          ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        },
+      });
+    }
+    if (parsed.data.employeeCode !== undefined) {
+      await tx.faculty.update({
+        where: { id: facultyId },
+        data: { employeeCode: parsed.data.employeeCode || null },
+      });
+    }
+    if (subjectIds) {
+      await tx.facultySubject.deleteMany({ where: { facultyId } });
+      if (subjectIds.length) {
+        await tx.facultySubject.createMany({
+          data: subjectIds.map((subjectId) => ({ facultyId, subjectId })),
+        });
+      }
+    }
+    await tx.activityLog.create({
+      data: {
+        actorUserId: req.auth!.userId,
+        action: "FACULTY_UPDATED",
+        entityType: "Faculty",
+        entityId: facultyId,
+      },
+    });
+    return tx.faculty.findUnique({
+      where: { id: facultyId },
+      include: {
+        user: { select: { id: true, userCode: true, name: true, mobile: true, email: true, status: true } },
+        facultySubjects: { include: { subject: { select: { id: true, name: true } } } },
+        batchSubjects: { include: { batch: true, subject: true } },
+        _count: { select: { schedules: true } },
+      },
+    });
+  });
+  if (!updated) {
+    res.status(404).json({ error: "Faculty member not found." });
+    return;
+  }
+  const { facultySubjects, ...result } = updated;
+  res.json({ ...result, subjects: facultySubjects.map(({ subject }) => subject) });
+});
+
+managementRouter.delete("/faculty/:id", requirePermission("faculty:manage"), async (req: AuthedRequest, res) => {
+  const facultyId = String(req.params.id);
+  const faculty = await prisma.faculty.findUnique({
+    where: { id: facultyId },
+    select: { id: true, userId: true, _count: { select: { schedules: true } } },
+  });
+  if (!faculty) {
+    res.status(404).json({ error: "Faculty member not found." });
+    return;
+  }
+  if (faculty._count.schedules > 0) {
+    res.status(409).json({ error: "Reassign this faculty member's schedules before removing the profile." });
+    return;
+  }
+
+  await prisma.$transaction([
+    prisma.batchSubject.updateMany({ where: { facultyId }, data: { facultyId: null } }),
+    prisma.faculty.delete({ where: { id: facultyId } }),
+    prisma.user.update({ where: { id: faculty.userId }, data: { status: "INACTIVE" } }),
+    prisma.activityLog.create({
+      data: {
+        actorUserId: req.auth!.userId,
+        action: "FACULTY_REMOVED",
+        entityType: "Faculty",
+        entityId: facultyId,
+      },
+    }),
+  ]);
+  res.json({ ok: true });
 });
 
 // --- Students ---
-managementRouter.get("/students", async (_req, res) => {
+managementRouter.get(
+  "/students",
+  requireAnyPermission("students:manage", "batches:manage"),
+  async (_req, res) => {
   const students = await prisma.student.findMany({
     include: {
       user: {
@@ -325,12 +633,13 @@ managementRouter.get("/students", async (_req, res) => {
       enrollments: { include: { batch: { select: { id: true, name: true, code: true } } } },
     },
     orderBy: { createdAt: "desc" },
-  });
+    }
+  );
   res.json(students);
 });
 
 // --- Study Materials ---
-managementRouter.get("/study-materials", async (req, res) => {
+managementRouter.get("/study-materials", requirePermission("batches:manage"), async (req, res) => {
   const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
   const materials = await prisma.studyMaterial.findMany({
     where: batchId ? { batchId } : undefined,

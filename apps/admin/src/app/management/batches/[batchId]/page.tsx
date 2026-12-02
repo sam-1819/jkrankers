@@ -20,6 +20,7 @@ import {
 import { AdminShell } from "@/components/AdminShell";
 import { ToastNotice } from "@/components/common/ToastNotice";
 import {
+  BatchFacultyProfile,
   BatchFormModal,
   BatchFormValues,
   SubjectOption,
@@ -42,6 +43,8 @@ interface BatchItem {
   endDate?: string;
   description?: string;
   subjectTeachers?: SubjectTeacherAssignment[];
+  facultyProfiles?: BatchFacultyProfile[];
+  highlights?: string[];
   category: { name: string };
   course: { title: string };
   _count: { enrollments: number; schedules: number };
@@ -745,6 +748,8 @@ export default function BatchDetailPage() {
             endDate: batch.endDate || "",
             description: batch.description || "",
             subjectTeachers: batch.subjectTeachers || [],
+            facultyProfiles: batch.facultyProfiles || [],
+            highlights: batch.highlights || [],
           }}
           onClose={() => setModal(null)}
           onSubmit={handleEditBatch}

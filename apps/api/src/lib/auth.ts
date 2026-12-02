@@ -108,3 +108,20 @@ export function requirePermission(...required: string[]) {
     next();
   };
 }
+
+export function requireAnyPermission(...required: string[]) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (!req.auth) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    if (
+      req.auth.roleCode === "SUPER_ADMIN" ||
+      required.some((permission) => req.auth!.permissions.includes(permission))
+    ) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "Insufficient permissions" });
+  };
+}

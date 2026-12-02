@@ -61,6 +61,7 @@ async function main() {
 
   const superAdminRole = await prisma.role.findUniqueOrThrow({ where: { code: "SUPER_ADMIN" } });
   const facultyRole = await prisma.role.findUniqueOrThrow({ where: { code: "FACULTY" } });
+  const studioOperatorRole = await prisma.role.findUniqueOrThrow({ where: { code: "STUDIO_OPERATOR" } });
   const studentRole = await prisma.role.findUniqueOrThrow({ where: { code: "STUDENT" } });
 
   for (const perm of allPerms) {
@@ -68,6 +69,36 @@ async function main() {
       where: { roleId_permissionId: { roleId: superAdminRole.id, permissionId: perm.id } },
       update: {},
       create: { roleId: superAdminRole.id, permissionId: perm.id },
+    });
+  }
+
+  const facultyPermissionCodes = [
+    "classes:manage",
+    "doubts:moderate",
+    "polls:manage",
+    "slide_map:manage",
+  ];
+  const studioPermissionCodes = ["classes:manage", "slide_map:manage"];
+  for (const rolePermission of [
+    ...allPerms
+      .filter((permission) => facultyPermissionCodes.includes(permission.code))
+      .map((permission) => ({ role: facultyRole, permission })),
+    ...allPerms
+      .filter((permission) => studioPermissionCodes.includes(permission.code))
+      .map((permission) => ({ role: studioOperatorRole, permission })),
+  ]) {
+    await prisma.rolePermission.upsert({
+      where: {
+        roleId_permissionId: {
+          roleId: rolePermission.role.id,
+          permissionId: rolePermission.permission.id,
+        },
+      },
+      update: {},
+      create: {
+        roleId: rolePermission.role.id,
+        permissionId: rolePermission.permission.id,
+      },
     });
   }
 

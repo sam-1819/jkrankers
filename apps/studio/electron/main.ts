@@ -49,6 +49,17 @@ ipcMain.handle("obs:set-record", async (_e, action: "start" | "stop") => {
   return { ok: true };
 });
 
+ipcMain.handle("obs:configure-stream", async (_e, ingestUrl: string, streamKey: string) => {
+  await obs.call("SetStreamServiceSettings", {
+    streamServiceType: "rtmp_custom",
+    streamServiceSettings: {
+      server: ingestUrl,
+      key: streamKey,
+    },
+  });
+  return { ok: true };
+});
+
 // MAXHUB Note3 Always-On-Top Doubt Display Overlay (Windows OPS compatible)
 ipcMain.handle("maxhub:display-doubt", async (_e, payload: { studentName: string; slideNumber: number; question: string }) => {
   if (doubtOverlayWindow && !doubtOverlayWindow.isDestroyed()) {

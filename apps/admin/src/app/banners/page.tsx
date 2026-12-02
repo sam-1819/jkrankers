@@ -73,13 +73,23 @@ export default function BannersPage() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1440 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        const dataUrl = ctx
+          ? (ctx.drawImage(img, 0, 0, canvas.width, canvas.height), canvas.toDataURL("image/jpeg", 0.82))
+          : String(reader.result);
         setForm((prev) => ({
           ...prev,
-          imageUrl: reader.result as string,
+          imageUrl: dataUrl,
           title: prev.title || file.name.replace(/\.[^/.]+$/, ""),
         }));
-      }
+      };
+      img.src = String(reader.result);
     };
     reader.readAsDataURL(file);
   };

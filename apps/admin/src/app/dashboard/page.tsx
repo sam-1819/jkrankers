@@ -39,17 +39,30 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<DashboardMetrics["metrics"] | null>(null);
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-  useEffect(() => {
+  const loadDashboard = () => {
+    setLoading(true);
+    setLoadError("");
     Promise.all([
       apiFetch<DashboardMetrics>("/api/admin/dashboard"),
       apiFetch<BatchItem[]>("/api/management/batches"),
       apiFetch<PaymentItem[]>("/api/admin/payments"),
-    ]).then(([dash, bts, pay]) => {
-      setMetrics(dash.metrics);
-      setBatches(bts);
-      setPayments(pay);
-    });
+    ])
+      .then(([dash, bts, pay]) => {
+        setMetrics(dash.metrics);
+        setBatches(bts);
+        setPayments(pay);
+      })
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : "Failed to load dashboard data");
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadDashboard();
   }, []);
 
   const totalRevenue = payments
@@ -71,8 +84,65 @@ export default function DashboardPage() {
 
   return (
     <AdminShell title="Dashboard" subtitle="Business, enrollment & platform analytics">
-      <div className="space-y-10">
-        {/* Top KPI Analytics */}
+      <div className="space-y-8">
+        {/* Quick Actions Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#18191e] border border-[#2a2d37] p-3.5">
+          <div className="text-xs font-medium text-zinc-400">
+            Quick Actions
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/management/batches"
+              className="px-3 py-1.5 rounded-lg bg-[#5b5bd6] hover:bg-[#6e6ee0] text-xs font-semibold text-white transition-colors"
+            >
+              + Create / Manage Batches
+            </Link>
+            <Link
+              href="/users"
+              className="px-3 py-1.5 rounded-lg bg-[#111216] hover:bg-[#1f2128] border border-[#2a2d37] text-xs font-medium text-zinc-200 transition-colors"
+            >
+              + Add User
+            </Link>
+            <Link
+              href="/banners"
+              className="px-3 py-1.5 rounded-lg bg-[#111216] hover:bg-[#1f2128] border border-[#2a2d37] text-xs font-medium text-zinc-200 transition-colors"
+            >
+              Banners &amp; Carousel
+            </Link>
+            <Link
+              href="/management/faculty"
+              className="px-3 py-1.5 rounded-lg bg-[#111216] hover:bg-[#1f2128] border border-[#2a2d37] text-xs font-medium text-zinc-200 transition-colors"
+            >
+              Faculty
+            </Link>
+          </div>
+        </div>
+
+        {loadError && (
+          <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 flex items-center justify-between gap-3 text-xs text-red-300">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={loadDashboard}
+              className="px-3 py-1 rounded-md bg-red-500/20 hover:bg-red-500/30 font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading && !metrics ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 pb-6 border-b border-[#242731] animate-pulse">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <div className="h-3 w-20 rounded bg-[#242731]" />
+                <div className="h-7 w-16 rounded bg-[#242731]" />
+                <div className="h-3 w-24 rounded bg-[#242731]" />
+              </div>
+            ))}
+          </div>
+        ) : (
+        /* Top KPI Analytics */
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 pb-6 border-b border-[#242731]">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Total Revenue</div>
@@ -129,6 +199,7 @@ export default function DashboardPage() {
             </Link>
           </div>
         </div>
+        )}
 
         {/* Analytics Breakdowns */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">

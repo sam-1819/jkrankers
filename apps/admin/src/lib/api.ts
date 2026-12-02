@@ -4,6 +4,12 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 const USE_MOCK_ONLY = process.env.NEXT_PUBLIC_MOCK_API === "true";
 
 let demoFallbackActive = USE_MOCK_ONLY;
+const GET_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
+const GET_INFLIGHT = new Map<string, Promise<unknown>>();
+
+export function invalidateAdminApiCache() {
+  GET_CACHE.clear();
+}
 
 export function isDemoMode(): boolean {
   return demoFallbackActive;
@@ -28,33 +34,76 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     return mockApiRequest<T>(path, options);
   }
 
+  const method = (options.method || "GET").toUpperCase();
   const token = getToken();
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
-  try {
-    const res = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      cache: "no-store",
-      signal: options.signal ?? controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options.headers || {}),
-      },
-    });
+  const cacheKey = `${token || "anon"}:${path}`;
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(typeof err.error === "string" ? err.error : "Request failed");
+  if (method === "GET") {
+    const cached = GET_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
     }
-    return res.json() as Promise<T>;
-  } catch (err) {
-    if (err instanceof TypeError || (err instanceof DOMException && err.name === "AbortError")) {
-      demoFallbackActive = true;
-      return mockApiRequest<T>(path, options);
+    const inflight = GET_INFLIGHT.get(cacheKey);
+    if (inflight) {
+      return inflight as Promise<T>;
     }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
+  } else {
+    // Any mutation invalidates cached GET responses so UI always reflects latest DB state
+    GET_CACHE.clear();
   }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const runRequest = async (): Promise<T> => {
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        cache: "no-store",
+        signal: options.signal ?? controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(options.headers || {}),
+        },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        let msg = res.statusText || "Request failed";
+        if (typeof err?.error === "string") {
+          msg = err.error;
+        } else if (err?.error?.fieldErrors && typeof err.error.fieldErrors === "object") {
+          const firstField = Object.entries(err.error.fieldErrors as Record<string, string[]>)
+            .find(([, msgs]) => Array.isArray(msgs) && msgs.length > 0);
+          if (firstField) {
+            msg = `${firstField[0]}: ${firstField[1][0]}`;
+          }
+        }
+        throw new Error(msg);
+      }
+      demoFallbackActive = false;
+      const json = (await res.json()) as T;
+      if (method === "GET") {
+        GET_CACHE.set(cacheKey, { data: json, expiresAt: Date.now() + 45_000 });
+      }
+      return json;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error("Backend request timed out. Please check your connection.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      if (method === "GET") {
+        GET_INFLIGHT.delete(cacheKey);
+      }
+    }
+  };
+
+  if (method === "GET") {
+    const promise = runRequest();
+    GET_INFLIGHT.set(cacheKey, promise);
+    return promise;
+  }
+  return runRequest();
 }

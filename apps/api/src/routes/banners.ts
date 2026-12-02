@@ -2,14 +2,26 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "@jkrankers/db";
 import { requireAuth, requirePermission } from "../lib/auth";
+import { invalidateReadCache, withReadCache } from "../lib/readCache";
 
 export const bannersRouter = Router();
 bannersRouter.use(requireAuth);
 
-bannersRouter.get("/", async (_req, res) => {
-  const banners = await prisma.banner.findMany({
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
-  });
+bannersRouter.use((req, res, next) => {
+  if (req.method !== "GET") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) invalidateReadCache("banners:");
+    });
+  }
+  next();
+});
+
+bannersRouter.get("/", requirePermission("batches:manage"), async (_req, res) => {
+  const banners = await withReadCache("banners:all", 60_000, () =>
+    prisma.banner.findMany({
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+    })
+  );
   res.json(banners);
 });
 

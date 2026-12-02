@@ -30,7 +30,13 @@ app.use(helmet());
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin) || (process.env.NODE_ENV !== "production" && origin === "null")) {
+      const isVercelPreview = Boolean(origin && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin));
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        isVercelPreview ||
+        (process.env.NODE_ENV !== "production" && origin === "null")
+      ) {
         callback(null, true);
         return;
       }
@@ -38,7 +44,7 @@ app.use(
     },
   })
 );
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "10mb" }));
 
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

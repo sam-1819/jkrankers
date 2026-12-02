@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ImagePlus, RefreshCw, X } from "lucide-react";
+import { ImagePlus, Plus, RefreshCw, Trash2, X } from "lucide-react";
 
 export interface SubjectOption {
   id: string;
@@ -22,6 +22,14 @@ export interface SubjectTeacherAssignment {
   facultyName: string;
 }
 
+export interface BatchFacultyProfile {
+  id: string;
+  name: string;
+  subject: string;
+  experience: string;
+  photoUrl: string;
+}
+
 export interface BatchFormValues {
   categoryId: string;
   name: string;
@@ -34,6 +42,36 @@ export interface BatchFormValues {
   endDate: string;
   description: string;
   subjectTeachers: SubjectTeacherAssignment[];
+  facultyProfiles?: BatchFacultyProfile[];
+  highlights?: string[];
+}
+
+function compressImageFile(file: File, maxDim: number, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image"));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export function generateBatchCode(title: string): string {
@@ -63,9 +101,76 @@ export function BatchFormModal({
   onClose,
   onSubmit,
 }: BatchFormModalProps) {
-  const [form, setForm] = useState<BatchFormValues>(initialValues);
+  const [form, setForm] = useState<BatchFormValues>({
+    ...initialValues,
+    facultyProfiles: initialValues.facultyProfiles || [],
+    highlights:
+      initialValues.highlights && initialValues.highlights.length > 0
+        ? initialValues.highlights
+        : ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"],
+  });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const addFacultyProfileRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      facultyProfiles: [
+        ...(prev.facultyProfiles || []),
+        {
+          id: `fac-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: "",
+          subject: "",
+          experience: "",
+          photoUrl: "",
+        },
+      ],
+    }));
+  };
+
+  const updateFacultyProfileRow = (id: string, patch: Partial<BatchFacultyProfile>) => {
+    setForm((prev) => ({
+      ...prev,
+      facultyProfiles: (prev.facultyProfiles || []).map((row) =>
+        row.id === id ? { ...row, ...patch } : row
+      ),
+    }));
+  };
+
+  const removeFacultyProfileRow = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      facultyProfiles: (prev.facultyProfiles || []).filter((row) => row.id !== id),
+    }));
+  };
+
+  const handleFacultyPhotoUpload = async (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await compressImageFile(file, 480);
+    updateFacultyProfileRow(id, { photoUrl: compressed });
+  };
+
+  const addHighlightRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      highlights: [...(prev.highlights || []), ""],
+    }));
+  };
+
+  const updateHighlightRow = (idx: number, val: string) => {
+    setForm((prev) => ({
+      ...prev,
+      highlights: (prev.highlights || []).map((item, i) => (i === idx ? val : item)),
+    }));
+  };
+
+  const removeHighlightRow = (idx: number) => {
+    setForm((prev) => ({
+      ...prev,
+      highlights: (prev.highlights || []).filter((_, i) => i !== idx),
+    }));
+  };
 
   const finalPrice = useMemo(() => {
     const p = Math.max(0, Number(form.fee) || 0);
@@ -85,16 +190,11 @@ export function BatchFormModal({
     });
   };
 
-  const handleThumbnailUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, thumbnailUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    const compressed = await compressImageFile(file, 1280);
+    setForm((prev) => ({ ...prev, thumbnailUrl: compressed }));
   };
 
   const getFacultySubjects = (fac: FacultyOption): SubjectOption[] => {
@@ -174,7 +274,11 @@ export function BatchFormModal({
     setError("");
     setSaving(true);
     try {
-      await onSubmit(form);
+      await onSubmit({
+        ...form,
+        facultyProfiles: (form.facultyProfiles || []).filter((f) => f.name.trim() !== ""),
+        highlights: (form.highlights || []).map((h) => h.trim()).filter(Boolean),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save batch");
     } finally {
@@ -422,6 +526,139 @@ export function BatchFormModal({
               rows={3}
               className="w-full rounded-md bg-[#111216] border border-[#2a2d37] px-3 py-2 text-sm text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
             />
+          </div>
+
+          {/* Row-wise Faculty Showcase (1:1 Photo + Subject + Experience) */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300">
+                  Batch Faculty Showcase (1:1 Photo, Subject &amp; Experience)
+                </label>
+                <p className="text-[11px] text-zinc-500">
+                  Shown on Student Portal Batch Description page
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addFacultyProfileRow}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#5b5bd6]/15 border border-[#5b5bd6]/40 text-xs font-medium text-zinc-100 hover:bg-[#5b5bd6]/25 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Faculty
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {(form.facultyProfiles || []).map((row) => (
+                <div
+                  key={row.id}
+                  className="grid grid-cols-1 md:grid-cols-[64px_1fr_1fr_140px_36px] gap-2.5 items-center rounded-md bg-[#111216] border border-[#2a2d37] p-2.5"
+                >
+                  <label className="relative h-14 w-14 rounded-lg border border-dashed border-[#2a2d37] bg-[#18191e] overflow-hidden flex items-center justify-center cursor-pointer hover:border-[#5b5bd6] shrink-0 mx-auto md:mx-0">
+                    {row.photoUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={row.photoUrl} alt={row.name || "Faculty"} className="h-full w-full object-cover aspect-square" />
+                    ) : (
+                      <div className="flex flex-col items-center text-[9px] text-zinc-500">
+                        <ImagePlus className="h-3.5 w-3.5 mb-0.5" />
+                        <span>1:1</span>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFacultyPhotoUpload(row.id, e)}
+                    />
+                  </label>
+
+                  <input
+                    placeholder="Faculty Name (e.g. Er. Aarav Sharma)"
+                    value={row.name}
+                    onChange={(e) => updateFacultyProfileRow(row.id, { name: e.target.value })}
+                    className="w-full rounded-md bg-[#18191e] border border-[#2a2d37] px-2.5 py-2 text-xs text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
+                  />
+
+                  <input
+                    placeholder="Subject (e.g. Physics)"
+                    value={row.subject}
+                    onChange={(e) => updateFacultyProfileRow(row.id, { subject: e.target.value })}
+                    className="w-full rounded-md bg-[#18191e] border border-[#2a2d37] px-2.5 py-2 text-xs text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
+                  />
+
+                  <input
+                    placeholder="Exp (e.g. 8+ Years)"
+                    value={row.experience}
+                    onChange={(e) => updateFacultyProfileRow(row.id, { experience: e.target.value })}
+                    className="w-full rounded-md bg-[#18191e] border border-[#2a2d37] px-2.5 py-2 text-xs text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => removeFacultyProfileRow(row.id)}
+                    title="Remove Faculty Row"
+                    className="h-8 w-8 rounded-md border border-[#2a2d37] flex items-center justify-center text-zinc-400 hover:text-red-400 hover:border-red-500/40 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              {(form.facultyProfiles || []).length === 0 && (
+                <div className="rounded-md border border-dashed border-[#2a2d37] py-3 px-3 text-xs text-zinc-500 text-center">
+                  No faculty showcase added yet. Click &ldquo;+ Add Faculty&rdquo; to add with 1:1 photo, subject &amp; experience.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Row-wise Including Batch / What's Included */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300">
+                  Including Batch (Row-wise Features)
+                </label>
+                <p className="text-[11px] text-zinc-500">
+                  Each row appears in &ldquo;What&apos;s Included&rdquo; on Batch Description page
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addHighlightRow}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#5b5bd6]/15 border border-[#5b5bd6]/40 text-xs font-medium text-zinc-100 hover:bg-[#5b5bd6]/25 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Row
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {(form.highlights || []).map((item, idx) => (
+                <div
+                  key={`hl-${idx}`}
+                  className="flex items-center gap-2 rounded-md bg-[#111216] border border-[#2a2d37] p-2"
+                >
+                  <span className="text-[11px] font-semibold text-zinc-500 w-6 text-center">
+                    {idx + 1}.
+                  </span>
+                  <input
+                    placeholder="e.g. Daily Live Interactive Classes + PDF Notes"
+                    value={item}
+                    onChange={(e) => updateHighlightRow(idx, e.target.value)}
+                    className="flex-1 rounded-md bg-[#18191e] border border-[#2a2d37] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeHighlightRow(idx)}
+                    title="Remove Row"
+                    className="h-8 w-8 rounded-md border border-[#2a2d37] flex items-center justify-center text-zinc-400 hover:text-red-400 hover:border-red-500/40 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

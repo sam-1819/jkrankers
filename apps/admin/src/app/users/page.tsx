@@ -44,6 +44,7 @@ export default function UsersPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
 
@@ -110,12 +111,14 @@ export default function UsersPage() {
 
   const openCreate = () => {
     setEditingUser(null);
+    setFormError("");
     setForm({ name: "", mobile: "", email: "", password: "", roleCode: "STUDENT", status: "ACTIVE", specialization: "" });
     setModalMode("create");
   };
 
   const openEdit = (u: UserRow) => {
     setEditingUser(u);
+    setFormError("");
     setForm({
       name: u.name,
       mobile: u.mobile,
@@ -130,27 +133,36 @@ export default function UsersPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (modalMode === "create") {
-      await apiFetch("/api/users", {
-        method: "POST",
-        body: JSON.stringify(form),
-      });
-      setNotice(`Added ${form.name}.`);
-    } else if (modalMode === "edit" && editingUser) {
-      await apiFetch(`/api/users/${editingUser.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: form.name,
-          mobile: form.mobile,
-          email: form.email,
-          roleCode: form.roleCode,
-          status: form.status,
-        }),
-      });
-      setNotice(`Updated ${form.name}.`);
+    setFormError("");
+    try {
+      if (modalMode === "create") {
+        await apiFetch("/api/users", {
+          method: "POST",
+          body: JSON.stringify({
+            ...form,
+            password: form.password.trim() || undefined,
+            email: form.email.trim() || undefined,
+          }),
+        });
+        setNotice(`Added ${form.name}.`);
+      } else if (modalMode === "edit" && editingUser) {
+        await apiFetch(`/api/users/${editingUser.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: form.name,
+            mobile: form.mobile,
+            email: form.email,
+            roleCode: form.roleCode,
+            status: form.status,
+          }),
+        });
+        setNotice(`Updated ${form.name}.`);
+      }
+      setModalMode(null);
+      loadUsers();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to save user");
     }
-    setModalMode(null);
-    loadUsers();
   };
 
   const toggleStatus = async (u: UserRow) => {
@@ -510,6 +522,11 @@ export default function UsersPage() {
             </div>
 
             <form onSubmit={handleSave} className="space-y-3">
+              {formError && (
+                <div className="rounded-md bg-red-500/15 border border-red-500/30 px-3 py-2 text-xs text-red-300">
+                  {formError}
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="Full Name"

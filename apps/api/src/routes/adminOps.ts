@@ -2,45 +2,59 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "@jkrankers/db";
 import { requireAuth, requirePermission } from "../lib/auth";
+import { invalidateReadCache, withReadCache } from "../lib/readCache";
 
 export const adminOpsRouter = Router();
 adminOpsRouter.use(requireAuth);
 
-adminOpsRouter.get("/dashboard", async (_req, res) => {
-  const [totalUsers, totalStudents, totalFaculty, activeBatches, liveClasses, totalChannels, totalVideos] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.student.count(),
-      prisma.faculty.count(),
-      prisma.batch.count({ where: { isActive: true } }),
-      prisma.classSession.count({ where: { liveStatus: "LIVE" } }),
-      prisma.awsLiveChannel.count({ where: { isActive: true } }),
-      prisma.secureVideo.count(),
-    ]);
+adminOpsRouter.use((req, res, next) => {
+  if (req.method !== "GET") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) invalidateReadCache("admin:");
+    });
+  }
+  next();
+});
 
-  const upcomingSchedules = await prisma.schedule.findMany({
-    take: 6,
-    orderBy: { startTime: "asc" },
-    include: {
-      batch: { select: { name: true } },
-      subject: { select: { name: true } },
-      faculty: { include: { user: { select: { name: true } } } },
-      classSession: { select: { id: true, liveStatus: true } },
-    },
+adminOpsRouter.get("/dashboard", requirePermission("reports:view"), async (_req, res) => {
+  const payload = await withReadCache("admin:dashboard", 30_000, async () => {
+    const [totalUsers, totalStudents, totalFaculty, activeBatches, liveClasses, totalChannels, totalVideos] =
+      await Promise.all([
+        prisma.user.count(),
+        prisma.student.count(),
+        prisma.faculty.count(),
+        prisma.batch.count({ where: { isActive: true } }),
+        prisma.classSession.count({ where: { liveStatus: "LIVE" } }),
+        prisma.awsLiveChannel.count({ where: { isActive: true } }),
+        prisma.secureVideo.count(),
+      ]);
+
+    const upcomingSchedules = await prisma.schedule.findMany({
+      take: 6,
+      orderBy: { startTime: "asc" },
+      include: {
+        batch: { select: { name: true } },
+        subject: { select: { name: true } },
+        faculty: { include: { user: { select: { name: true } } } },
+        classSession: { select: { id: true, liveStatus: true } },
+      },
+    });
+
+    return {
+      metrics: {
+        totalUsers,
+        totalStudents,
+        totalFaculty,
+        activeBatches,
+        liveClasses,
+        totalChannels,
+        totalVideos,
+      },
+      upcomingSchedules,
+    };
   });
 
-  res.json({
-    metrics: {
-      totalUsers,
-      totalStudents,
-      totalFaculty,
-      activeBatches,
-      liveClasses,
-      totalChannels,
-      totalVideos,
-    },
-    upcomingSchedules,
-  });
+  res.json(payload);
 });
 
 adminOpsRouter.get("/payments", requirePermission("payments:manage"), async (_req, res) => {
@@ -60,7 +74,7 @@ adminOpsRouter.post("/payments", requirePermission("payments:manage"), async (re
       studentId: z.string(),
       batchId: z.string(),
       amount: z.number().positive(),
-      status: z.enum(["PENDING", "PAID", "FAILED", "REFUNDED"]).default("PAID"),
+      status: z.enum(["PENDING", "PAID", "FAILED", "REFUNDED"]).default("PENDING"),
       transactionId: z.string().optional(),
     })
     .safeParse(req.body);
@@ -77,7 +91,7 @@ adminOpsRouter.post("/payments", requirePermission("payments:manage"), async (re
   res.status(201).json(payment);
 });
 
-adminOpsRouter.get("/notifications", async (_req, res) => {
+adminOpsRouter.get("/notifications", requirePermission("notifications:send"), async (_req, res) => {
   const notifications = await prisma.notification.findMany({
     orderBy: { createdAt: "desc" },
     take: 50,
@@ -111,7 +125,7 @@ adminOpsRouter.get("/activity-logs", requirePermission("settings:manage"), async
   res.json(logs);
 });
 
-adminOpsRouter.get("/site-settings", async (_req, res) => {
+adminOpsRouter.get("/site-settings", requirePermission("settings:manage"), async (_req, res) => {
   const settings = await prisma.siteSettings.findUnique({ where: { id: "default" } });
   res.json(
     settings || {

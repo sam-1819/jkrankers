@@ -3,6 +3,8 @@ import { Server as SocketIOServer } from "socket.io";
 import { WS_EVENTS } from "@jkrankers/shared";
 import { prisma } from "@jkrankers/db";
 import { AuthPayload, verifyToken } from "./auth";
+import { requireClassAccess } from "./classAccess";
+import { HttpError } from "./errors";
 
 let io: SocketIOServer | null = null;
 
@@ -61,15 +63,16 @@ export function initRealtime(httpServer: HttpServer, allowedOrigins: string[]) {
       }
 
       try {
-        const { requireClassAccess } = await import("./classAccess");
         await requireClassAccess(socket.data.auth as AuthPayload, classId);
         socket.join(`class:${classId}`);
         acknowledge?.({ ok: true });
       } catch (error) {
-        acknowledge?.({
-          ok: false,
-          error: error instanceof Error ? error.message : "Could not join this class.",
-        });
+        if (error instanceof HttpError) {
+          acknowledge?.({ ok: false, error: error.message });
+          return;
+        }
+        console.error("Class room authorization failed:", error);
+        acknowledge?.({ ok: false, error: "Could not join this class." });
       }
     });
 

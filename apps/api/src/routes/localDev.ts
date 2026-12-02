@@ -682,8 +682,20 @@ localDevRouter.get("/student/public", (_req: Request, res: Response) => {
         discount: Number(b.discount) || 0,
         startDate: b.startDate,
         endDate: b.endDate || undefined,
-        faculty: facultyName,
-        highlights: ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"],
+        faculty: (() => {
+          const profiles = (b as unknown as { facultyProfiles?: { name?: string }[] }).facultyProfiles;
+          if (Array.isArray(profiles) && profiles.length > 0) {
+            return profiles.map((f) => f.name).filter(Boolean).join(", ") || facultyName;
+          }
+          return facultyName;
+        })(),
+        facultyProfiles: (b as unknown as { facultyProfiles?: unknown[] }).facultyProfiles || [],
+        highlights: (() => {
+          const hl = (b as unknown as { highlights?: string[] }).highlights;
+          return Array.isArray(hl) && hl.length > 0
+            ? hl
+            : ["Daily Live Interactive Classes", "Handwritten Notes & DPPs", "Regular Mock Tests"];
+        })(),
         demoVideos: DEFAULT_DEMO_VIDEOS(b.id, facultyName),
       };
     });
@@ -1015,6 +1027,8 @@ localDevRouter.post("/management/batches", (req: Request, res: Response) => {
     startDate: String(req.body?.startDate || new Date().toISOString().slice(0, 10)),
     endDate: String(req.body?.endDate || ""),
     subjectTeachers: Array.isArray(req.body?.subjectTeachers) ? req.body.subjectTeachers : [],
+    facultyProfiles: Array.isArray(req.body?.facultyProfiles) ? req.body.facultyProfiles : [],
+    highlights: Array.isArray(req.body?.highlights) ? req.body.highlights : [],
   };
   db.batches.unshift(created);
   writeDb(db);

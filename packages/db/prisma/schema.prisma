@@ -149,8 +149,9 @@ model Faculty {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  batchSubjects BatchSubject[]
-  schedules     Schedule[]
+  batchSubjects   BatchSubject[]
+  facultySubjects FacultySubject[]
+  schedules       Schedule[]
 }
 
 model BatchCategory {
@@ -197,6 +198,7 @@ model Subject {
   updatedAt   DateTime @updatedAt
 
   batchSubjects  BatchSubject[]
+  facultySubjects FacultySubject[]
   schedules      Schedule[]
   studyMaterials StudyMaterial[]
 }
@@ -216,9 +218,11 @@ model Batch {
   startDate    DateTime
   endDate      DateTime?
   fee          Decimal       @default(0) @db.Decimal(10, 2)
-  discount     Int           @default(0)
-  visibility   String        @default("PUBLIC") // PUBLIC | HIDDEN
-  isActive     Boolean       @default(true)
+  discount        Int           @default(0)
+  visibility      String        @default("PUBLIC") // PUBLIC | HIDDEN
+  facultyProfiles Json?
+  highlights      Json?
+  isActive        Boolean       @default(true)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -244,6 +248,17 @@ model BatchSubject {
   faculty   Faculty? @relation(fields: [facultyId], references: [id])
 
   @@unique([batchId, subjectId])
+}
+
+model FacultySubject {
+  facultyId String
+  subjectId String
+  faculty   Faculty  @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([facultyId, subjectId])
+  @@index([subjectId])
 }
 
 model Enrollment {

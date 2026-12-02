@@ -262,15 +262,63 @@ export function StudentPortalView({
       <LandingPage
         isLoggedIn={hasToken && Boolean(data)}
         onOpenClassroom={() => router.push("/batches")}
-        onLoginSuccess={() => loadAuthenticatedWorkspace(true)}
+        onLoginSuccess={() => loadAuthenticatedWorkspace(false)}
       />
     );
   }
 
   if (!data) {
     return (
-      <div className="min-h-screen bg-white dark:bg-[#09090E] flex items-center justify-center p-6 text-sm text-zinc-500 dark:text-white/60">
-        Loading JK Rankers Classroom...
+      <div className="min-h-screen bg-[#F8F7FC] dark:bg-[#08080D] flex animate-pulse">
+        {/* Desktop Sidebar Skeleton */}
+        <aside className="hidden lg:flex w-56 shrink-0 flex-col gap-5 border-r border-zinc-200 dark:border-white/10 bg-white dark:bg-[#08080D] p-4">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-white/10">
+            <div className="h-9 w-9 rounded-xl bg-zinc-200 dark:bg-white/10" />
+            <div className="space-y-1.5 flex-1">
+              <div className="h-3.5 w-24 rounded bg-zinc-200 dark:bg-white/10" />
+              <div className="h-2.5 w-16 rounded bg-zinc-200 dark:bg-white/10" />
+            </div>
+          </div>
+          <div className="h-12 rounded-xl bg-zinc-200/80 dark:bg-white/[0.06]" />
+          <div className="space-y-2.5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-9 rounded-xl bg-zinc-200/70 dark:bg-white/[0.05]" />
+            ))}
+          </div>
+        </aside>
+
+        {/* Main Content Skeleton */}
+        <div className="flex-1 flex flex-col">
+          <div className="h-16 bg-white dark:bg-[#08080D] border-b border-zinc-200 dark:border-white/10 px-4 sm:px-6 flex items-center justify-between">
+            <div className="h-4 w-28 rounded bg-zinc-200 dark:bg-white/10" />
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-20 rounded-xl bg-zinc-200 dark:bg-white/10" />
+              <div className="h-8 w-8 rounded-xl bg-zinc-200 dark:bg-white/10" />
+            </div>
+          </div>
+          <div className="max-w-7xl w-full p-4 sm:p-6 space-y-6">
+            <div className="h-10 w-full max-w-md rounded-xl bg-zinc-200/80 dark:bg-white/[0.06]" />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/80 dark:border-white/10 overflow-hidden"
+                >
+                  <div className="aspect-video w-full bg-zinc-200 dark:bg-white/[0.08]" />
+                  <div className="p-4 sm:p-5 space-y-3">
+                    <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-white/10" />
+                    <div className="h-4 w-3/4 rounded bg-zinc-200 dark:bg-white/10" />
+                    <div className="h-3 w-1/2 rounded bg-zinc-200 dark:bg-white/10" />
+                    <div className="pt-3 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between">
+                      <div className="h-6 w-20 rounded bg-zinc-200 dark:bg-white/10" />
+                      <div className="h-9 w-24 rounded-xl bg-zinc-200 dark:bg-white/10" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }

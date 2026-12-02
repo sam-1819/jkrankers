@@ -121,6 +121,15 @@ export function SelectGoalView({
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
+            {activeCategories[0] && (
+              <button
+                type="button"
+                onClick={() => onConfirmGoal(activeCategories[0])}
+                className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-white/15 bg-white dark:bg-white/[0.04] hover:border-[#873BFA] text-xs font-semibold text-[#15121C] dark:text-white cursor-pointer transition-colors"
+              >
+                Skip to Batches
+              </button>
+            )}
             <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-full bg-zinc-100 dark:bg-white/[0.06] text-xs font-medium text-zinc-700 dark:text-white/80">
               Hi, {studentName}
             </span>

@@ -6,7 +6,7 @@ import { requireAuth, requirePermission } from "../lib/auth";
 export const secureLiveRouter = Router();
 secureLiveRouter.use(requireAuth);
 
-secureLiveRouter.get("/channels", async (_req, res) => {
+secureLiveRouter.get("/channels", requirePermission("secure_live:manage"), async (_req, res) => {
   const channels = await prisma.awsLiveChannel.findMany({
     include: {
       studio: { select: { id: true, name: true, code: true } },

@@ -7,9 +7,16 @@ import { createPresignedUploadUrl } from "../lib/s3";
 export const secureVideosRouter = Router();
 secureVideosRouter.use(requireAuth);
 
-secureVideosRouter.get("/", async (req, res) => {
+secureVideosRouter.get("/", requirePermission("secure_videos:manage"), async (req, res) => {
   const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
-  const sourceType = req.query.sourceType as "LIVE_RECORDING" | "MANUAL_UPLOAD" | undefined;
+  const parsedSourceType = z.enum(["LIVE_RECORDING", "MANUAL_UPLOAD"]).optional().safeParse(
+    req.query.sourceType ? String(req.query.sourceType) : undefined
+  );
+  if (!parsedSourceType.success) {
+    res.status(400).json({ error: "Invalid secure video source type." });
+    return;
+  }
+  const sourceType = parsedSourceType.data;
 
   const videos = await prisma.secureVideo.findMany({
     where: {
@@ -99,4 +106,13 @@ secureVideosRouter.patch("/:id", requirePermission("secure_videos:manage"), asyn
     data: parsed.data,
   });
   res.json(updated);
+});
+
+secureVideosRouter.delete("/:id", requirePermission("secure_videos:manage"), async (req, res) => {
+  const deleted = await prisma.secureVideo.deleteMany({ where: { id: String(req.params.id) } });
+  if (!deleted.count) {
+    res.status(404).json({ error: "Secure video not found." });
+    return;
+  }
+  res.json({ ok: true });
 });

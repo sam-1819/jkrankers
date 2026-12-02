@@ -2,7 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "@jkrankers/db";
 import { WS_EVENTS } from "@jkrankers/shared";
-import { AuthedRequest, requireAuth } from "../lib/auth";
+import { AuthedRequest, requireAuth, requirePermission } from "../lib/auth";
+import { requireClassAccess, requirePermissionForClass } from "../lib/classAccess";
 import { emitToClass } from "../lib/realtime";
 import { createPresignedUploadUrl } from "../lib/s3";
 
@@ -10,8 +11,10 @@ export const classesRouter = Router();
 classesRouter.use(requireAuth);
 
 // Full Class Management detail
-classesRouter.get("/:classId", async (req, res) => {
+classesRouter.get("/:classId", async (req: AuthedRequest, res) => {
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  const isStudent = req.auth!.roleCode === "STUDENT";
   const session = await prisma.classSession.findUnique({
     where: { id: classId },
     include: {
@@ -20,15 +23,15 @@ classesRouter.get("/:classId", async (req, res) => {
           course: true,
           batch: true,
           subject: true,
-          faculty: { include: { user: { select: { id: true, name: true, email: true, mobile: true } } } },
-          studio: true,
-          channel: true,
+          faculty: { include: { user: { select: { id: true, name: true, email: true } } } },
+          studio: { select: { id: true, name: true, code: true, location: true } },
+          channel: { select: { id: true, name: true, playbackUrl: true, isActive: true } },
         },
       },
       slides: { orderBy: { slideNumber: "asc" } },
       doubts: {
         include: {
-          student: { include: { user: { select: { id: true, name: true, mobile: true } } } },
+          student: { include: { user: { select: { id: true, name: true } } } },
           slide: { select: { id: true, slideNumber: true, thumbnailUrl: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -40,12 +43,25 @@ classesRouter.get("/:classId", async (req, res) => {
         },
         orderBy: { createdAt: "desc" },
       },
-      attendances: {
-        include: { student: { include: { user: { select: { id: true, name: true, mobile: true } } } } },
+      attendances: isStudent
+        ? false
+        : {
+            include: { student: { include: { user: { select: { id: true, name: true, mobile: true } } } } },
+          },
+      secureVideos: {
+        where: isStudent ? { isPublished: true } : undefined,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          playbackUrl: true,
+          durationSec: true,
+          isPublished: true,
+          createdAt: true,
+        },
       },
-      secureVideos: true,
       chatMessages: { orderBy: { createdAt: "asc" }, take: 100 },
-      ratings: true,
+      ratings: isStudent ? false : true,
     },
   });
 
@@ -57,7 +73,7 @@ classesRouter.get("/:classId", async (req, res) => {
 });
 
 // Start / End / Update Class Live Status
-classesRouter.patch("/:classId/status", async (req, res) => {
+classesRouter.patch("/:classId/status", async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       liveStatus: z.enum(["NOT_STARTED", "LIVE", "PAUSED", "ENDED"]),
@@ -73,6 +89,8 @@ classesRouter.patch("/:classId/status", async (req, res) => {
   }
 
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "classes:manage");
   const existing = await prisma.classSession.findUnique({
     where: { id: classId },
     include: { schedule: true },
@@ -83,18 +101,6 @@ classesRouter.patch("/:classId/status", async (req, res) => {
   }
 
   const now = new Date();
-  const updated = await prisma.classSession.update({
-    where: { id: classId },
-    data: {
-      liveStatus: parsed.data.liveStatus,
-      ...(parsed.data.recordingStatus ? { recordingStatus: parsed.data.recordingStatus } : {}),
-      ...(parsed.data.videoCallUrl !== undefined ? { videoCallUrl: parsed.data.videoCallUrl } : {}),
-      ...(parsed.data.annotatedPdfUrl !== undefined ? { annotatedPdfUrl: parsed.data.annotatedPdfUrl } : {}),
-      ...(parsed.data.liveStatus === "LIVE" && !existing.startedAt ? { startedAt: now } : {}),
-      ...(parsed.data.liveStatus === "ENDED" ? { endedAt: now } : {}),
-    },
-  });
-
   const scheduleStatus =
     parsed.data.liveStatus === "LIVE"
       ? "LIVE"
@@ -102,17 +108,36 @@ classesRouter.patch("/:classId/status", async (req, res) => {
       ? "COMPLETED"
       : existing.schedule.status;
 
-  await prisma.schedule.update({
-    where: { id: existing.scheduleId },
-    data: { status: scheduleStatus },
-  });
+  const [updated] = await prisma.$transaction([
+    prisma.classSession.update({
+      where: { id: classId },
+      data: {
+        liveStatus: parsed.data.liveStatus,
+        ...(parsed.data.recordingStatus ? { recordingStatus: parsed.data.recordingStatus } : {}),
+        ...(parsed.data.videoCallUrl !== undefined ? { videoCallUrl: parsed.data.videoCallUrl } : {}),
+        ...(parsed.data.annotatedPdfUrl !== undefined ? { annotatedPdfUrl: parsed.data.annotatedPdfUrl } : {}),
+        ...(parsed.data.liveStatus === "LIVE" && !existing.startedAt ? { startedAt: now } : {}),
+        ...(parsed.data.liveStatus === "ENDED" ? { endedAt: now } : {}),
+      },
+    }),
+    prisma.schedule.update({
+      where: { id: existing.scheduleId },
+      data: {
+        status: scheduleStatus,
+        ...(parsed.data.liveStatus === "LIVE" && !existing.schedule.actualStartTime
+          ? { actualStartTime: now }
+          : {}),
+        ...(parsed.data.liveStatus === "ENDED" ? { actualEndTime: now } : {}),
+      },
+    }),
+  ]);
 
   emitToClass(classId, WS_EVENTS.CLASS_STATUS_CHANGED, updated);
   res.json(updated);
 });
 
 // --- ONLINE SLIDE MAP (100% Online, S3 + PostgreSQL) ---
-classesRouter.post("/:classId/slides/presign", async (req, res) => {
+classesRouter.post("/:classId/slides/presign", requirePermission("slide_map:manage"), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       slideNumber: z.number().int().positive(),
@@ -127,12 +152,14 @@ classesRouter.post("/:classId/slides/presign", async (req, res) => {
   }
 
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "slide_map:manage");
   const s3Key = `slide-maps/${classId}/slide-${parsed.data.slideNumber}-${Date.now()}-${parsed.data.fileName.replace(/\s+/g, "_")}`;
   const presigned = await createPresignedUploadUrl({ s3Key, contentType: parsed.data.contentType });
   res.json(presigned);
 });
 
-classesRouter.post("/:classId/slides", async (req, res) => {
+classesRouter.post("/:classId/slides", requirePermission("slide_map:manage"), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       slides: z.array(
@@ -151,6 +178,8 @@ classesRouter.post("/:classId/slides", async (req, res) => {
   }
 
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "slide_map:manage");
   const session = await prisma.classSession.findUnique({
     where: { id: classId },
     include: { schedule: true },
@@ -185,16 +214,24 @@ classesRouter.post("/:classId/slides", async (req, res) => {
   res.status(201).json(results);
 });
 
-classesRouter.patch("/:classId/slides/:slideId/current", async (req, res) => {
+classesRouter.patch("/:classId/slides/:slideId/current", requirePermission("slide_map:manage"), async (req: AuthedRequest, res) => {
   const classId = String(req.params.classId);
   const slideId = String(req.params.slideId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "slide_map:manage");
+
+  const slide = await prisma.slide.findFirst({ where: { id: slideId, classId } });
+  if (!slide) {
+    res.status(404).json({ error: "Slide not found in this class." });
+    return;
+  }
 
   await prisma.$transaction([
     prisma.slide.updateMany({ where: { classId }, data: { isCurrent: false } }),
-    prisma.slide.update({ where: { id: slideId }, data: { isCurrent: true, slideTimestamp: new Date() } }),
+    prisma.slide.update({ where: { id: slide.id }, data: { isCurrent: true, slideTimestamp: new Date() } }),
   ]);
 
-  const activeSlide = await prisma.slide.findUnique({ where: { id: slideId } });
+  const activeSlide = await prisma.slide.findUnique({ where: { id: slide.id } });
   emitToClass(classId, WS_EVENTS.SLIDE_CHANGED, activeSlide);
   res.json(activeSlide);
 });
@@ -214,6 +251,11 @@ classesRouter.post("/:classId/doubts", async (req: AuthedRequest, res) => {
   }
 
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  if (req.auth!.roleCode !== "STUDENT") {
+    res.status(403).json({ error: "Only students can submit class doubts." });
+    return;
+  }
   const [session, student] = await Promise.all([
     prisma.classSession.findUnique({ where: { id: classId }, include: { schedule: true } }),
     prisma.student.findUnique({ where: { userId: req.auth!.userId } }),
@@ -221,6 +263,15 @@ classesRouter.post("/:classId/doubts", async (req: AuthedRequest, res) => {
 
   if (!session || !student) {
     res.status(404).json({ error: "Class session or student profile not found" });
+    return;
+  }
+  if (!session.schedule.enableDoubt) {
+    res.status(403).json({ error: "Doubts are disabled for this class." });
+    return;
+  }
+  const slide = await prisma.slide.findFirst({ where: { id: parsed.data.slideId, classId } });
+  if (!slide) {
+    res.status(400).json({ error: "Slide does not belong to this class." });
     return;
   }
 
@@ -233,7 +284,7 @@ classesRouter.post("/:classId/doubts", async (req: AuthedRequest, res) => {
       question: parsed.data.question,
     },
     include: {
-      student: { include: { user: { select: { id: true, name: true, mobile: true } } } },
+      student: { include: { user: { select: { id: true, name: true } } } },
       slide: { select: { id: true, slideNumber: true, thumbnailUrl: true } },
     },
   });
@@ -242,7 +293,7 @@ classesRouter.post("/:classId/doubts", async (req: AuthedRequest, res) => {
   res.status(201).json(doubt);
 });
 
-classesRouter.patch("/:classId/doubts/:doubtId", async (req, res) => {
+classesRouter.patch("/:classId/doubts/:doubtId", requirePermission("doubts:moderate"), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       status: z.enum(["PENDING", "DISPLAYED", "RESOLVED"]),
@@ -258,6 +309,13 @@ classesRouter.patch("/:classId/doubts/:doubtId", async (req, res) => {
 
   const classId = String(req.params.classId);
   const doubtId = String(req.params.doubtId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "doubts:moderate");
+  const existing = await prisma.doubt.findFirst({ where: { id: doubtId, classId } });
+  if (!existing) {
+    res.status(404).json({ error: "Doubt not found in this class." });
+    return;
+  }
 
   const doubt = await prisma.doubt.update({
     where: { id: doubtId },
@@ -265,10 +323,14 @@ classesRouter.patch("/:classId/doubts/:doubtId", async (req, res) => {
       status: parsed.data.status,
       ...(parsed.data.resolutionNote !== undefined ? { resolutionNote: parsed.data.resolutionNote } : {}),
       ...(parsed.data.displayOnMaxhub ? { displayedOnMaxhubAt: new Date() } : {}),
-      ...(parsed.data.status === "RESOLVED" ? { resolvedAt: new Date() } : {}),
+      ...(parsed.data.status === "RESOLVED"
+        ? { resolvedAt: new Date() }
+        : parsed.data.status === "PENDING"
+          ? { resolvedAt: null }
+          : {}),
     },
     include: {
-      student: { include: { user: { select: { id: true, name: true, mobile: true } } } },
+      student: { include: { user: { select: { id: true, name: true } } } },
       slide: { select: { id: true, slideNumber: true, thumbnailUrl: true } },
     },
   });
@@ -281,7 +343,7 @@ classesRouter.patch("/:classId/doubts/:doubtId", async (req, res) => {
 });
 
 // --- CONTEXTUAL POLL MANAGEMENT ---
-classesRouter.post("/:classId/polls", async (req, res) => {
+classesRouter.post("/:classId/polls", requirePermission("polls:manage"), async (req: AuthedRequest, res) => {
   const parsed = z
     .object({
       question: z.string().min(2),
@@ -296,6 +358,13 @@ classesRouter.post("/:classId/polls", async (req, res) => {
   }
 
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "polls:manage");
+  const session = await prisma.classSession.findUnique({ where: { id: classId }, select: { id: true } });
+  if (!session) {
+    res.status(404).json({ error: "Class session not found." });
+    return;
+  }
   const poll = await prisma.poll.create({
     data: {
       classId,
@@ -308,11 +377,12 @@ classesRouter.post("/:classId/polls", async (req, res) => {
     },
     include: { options: { orderBy: { sortOrder: "asc" }, include: { _count: { select: { responses: true } } } } },
   });
+  const response = { ...poll, isActive: poll.status === "LIVE" };
 
   if (parsed.data.publishNow) {
-    emitToClass(classId, WS_EVENTS.POLL_PUBLISHED, poll);
+    emitToClass(classId, WS_EVENTS.POLL_PUBLISHED, response);
   }
-  res.status(201).json(poll);
+  res.status(201).json(response);
 });
 
 classesRouter.post("/:classId/polls/:pollId/vote", async (req: AuthedRequest, res) => {
@@ -324,9 +394,26 @@ classesRouter.post("/:classId/polls/:pollId/vote", async (req: AuthedRequest, re
 
   const classId = String(req.params.classId);
   const pollId = String(req.params.pollId);
+  await requireClassAccess(req.auth!, classId);
+  if (req.auth!.roleCode !== "STUDENT") {
+    res.status(403).json({ error: "Only students can vote in polls." });
+    return;
+  }
   const student = await prisma.student.findUnique({ where: { userId: req.auth!.userId } });
   if (!student) {
     res.status(403).json({ error: "Only students can vote in polls" });
+    return;
+  }
+  const poll = await prisma.poll.findFirst({
+    where: { id: pollId, classId, status: "LIVE" },
+    select: { id: true },
+  });
+  const option = await prisma.pollOption.findFirst({
+    where: { id: parsed.data.optionId, pollId },
+    select: { id: true },
+  });
+  if (!poll || !option) {
+    res.status(404).json({ error: "Live poll or option not found." });
     return;
   }
 
@@ -343,14 +430,26 @@ classesRouter.post("/:classId/polls/:pollId/vote", async (req: AuthedRequest, re
       _count: { select: { responses: true } },
     },
   });
+  if (!updatedPoll) {
+    res.status(404).json({ error: "Poll not found." });
+    return;
+  }
+  const response = { ...updatedPoll, isActive: updatedPoll.status === "LIVE" };
 
-  emitToClass(classId, WS_EVENTS.POLL_VOTED, updatedPoll);
-  res.json(updatedPoll);
+  emitToClass(classId, WS_EVENTS.POLL_VOTED, response);
+  res.json(response);
 });
 
-classesRouter.patch("/:classId/polls/:pollId/close", async (req, res) => {
+classesRouter.patch("/:classId/polls/:pollId/close", requirePermission("polls:manage"), async (req: AuthedRequest, res) => {
   const classId = String(req.params.classId);
   const pollId = String(req.params.pollId);
+  await requireClassAccess(req.auth!, classId);
+  requirePermissionForClass(req.auth!, "polls:manage");
+  const existing = await prisma.poll.findFirst({ where: { id: pollId, classId }, select: { id: true } });
+  if (!existing) {
+    res.status(404).json({ error: "Poll not found in this class." });
+    return;
+  }
   const closed = await prisma.poll.update({
     where: { id: pollId },
     data: { status: "CLOSED", closedAt: new Date() },
@@ -359,8 +458,9 @@ classesRouter.patch("/:classId/polls/:pollId/close", async (req, res) => {
       _count: { select: { responses: true } },
     },
   });
-  emitToClass(classId, WS_EVENTS.POLL_CLOSED, closed);
-  res.json(closed);
+  const response = { ...closed, isActive: false };
+  emitToClass(classId, WS_EVENTS.POLL_CLOSED, response);
+  res.json(response);
 });
 
 // --- CHAT & RATING ---
@@ -371,6 +471,23 @@ classesRouter.post("/:classId/chat", async (req: AuthedRequest, res) => {
     return;
   }
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  const session = await prisma.classSession.findUnique({
+    where: { id: classId },
+    select: { schedule: { select: { enableChat: true } } },
+  });
+  if (!session || !session.schedule.enableChat) {
+    res.status(403).json({ error: "Chat is disabled for this class." });
+    return;
+  }
+  const blocked = await prisma.chatBlock.findUnique({
+    where: { classId_userId: { classId, userId: req.auth!.userId } },
+    select: { id: true },
+  });
+  if (blocked) {
+    res.status(403).json({ error: "You are blocked from this class chat." });
+    return;
+  }
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: req.auth!.userId },
     include: { role: true },
@@ -379,6 +496,7 @@ classesRouter.post("/:classId/chat", async (req: AuthedRequest, res) => {
   const msg = await prisma.chatMessage.create({
     data: {
       classId,
+      senderUserId: user.id,
       senderName: user.name,
       senderRole: user.role.code,
       message: parsed.data.message,
@@ -395,6 +513,11 @@ classesRouter.post("/:classId/rating", async (req: AuthedRequest, res) => {
     return;
   }
   const classId = String(req.params.classId);
+  await requireClassAccess(req.auth!, classId);
+  if (req.auth!.roleCode !== "STUDENT") {
+    res.status(403).json({ error: "Only students can rate a class." });
+    return;
+  }
   const student = await prisma.student.findUnique({ where: { userId: req.auth!.userId } });
   if (!student) {
     res.status(403).json({ error: "Student profile required" });

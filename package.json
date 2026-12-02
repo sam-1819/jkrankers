@@ -13,6 +13,7 @@
     "dev:studio": "npm run dev --workspace=apps/studio",
     "db:generate": "npm run db:generate --workspace=packages/db",
     "db:migrate": "npm run db:migrate --workspace=packages/db",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=packages/db",
     "db:push": "npm run db:push --workspace=packages/db",
     "db:seed": "npm run db:seed --workspace=packages/db",
     "build": "npm run build --workspaces --if-present"

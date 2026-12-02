@@ -71,6 +71,7 @@ export default function FacultyPage() {
     name: "",
     mobile: "",
     email: "",
+    password: "",
     employeeCode: "",
     status: "ACTIVE",
   });
@@ -116,6 +117,7 @@ export default function FacultyPage() {
       name: "",
       mobile: "",
       email: "",
+      password: "",
       employeeCode: `FAC-${104 + faculty.length}`,
       status: "ACTIVE",
     });
@@ -130,6 +132,7 @@ export default function FacultyPage() {
       name: fac.user.name,
       mobile: fac.user.mobile,
       email: fac.user.email || "",
+      password: "",
       employeeCode: fac.employeeCode || fac.user.userCode,
       status: fac.user.status || "ACTIVE",
     });
@@ -564,6 +567,20 @@ export default function FacultyPage() {
                     required
                   />
                 </div>
+                {modal === "create" && (
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1">Initial Password *</label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      className="w-full rounded-md bg-[#111216] border border-[#2a2d37] px-3 py-2 text-sm text-zinc-100 focus:border-[#5b5bd6] focus:outline-none"
+                      required
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-medium text-zinc-300 mb-1">Email</label>
                   <input

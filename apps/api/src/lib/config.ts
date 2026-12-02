@@ -10,7 +10,12 @@ export function getAllowedOrigins(): string[] {
 
   if (configured?.length) return configured;
   if (isProduction) return [];
-  return ["http://localhost:3000", "http://localhost:3001", "http://localhost:5173"];
+  return [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://localhost:3010",
+    "http://localhost:5173",
+  ];
 }
 
 export function getJwtSecret(): string {

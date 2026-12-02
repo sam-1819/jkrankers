@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -9,6 +9,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Play,
   PlayCircle,
@@ -61,6 +63,13 @@ export default function BatchDescriptionPage() {
   const [justBought, setJustBought] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [activeDemo, setActiveDemo] = useState<DemoVideoItem | null>(null);
+  const facultyStripRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollFacultyStrip = (direction: "left" | "right") => {
+    const el = facultyStripRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction === "left" ? -280 : 280, behavior: "smooth" });
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -164,8 +173,49 @@ export default function BatchDescriptionPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8F7FC] dark:bg-[#09090E] flex items-center justify-center p-6 text-sm text-zinc-500 dark:text-white/60">
-        Loading batch details...
+      <div className="min-h-screen bg-[#F8F7FC] dark:bg-[#09090E] p-4 sm:p-6 animate-pulse">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="h-8 w-32 rounded-xl bg-zinc-200 dark:bg-white/10" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 space-y-6">
+              <div className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/80 dark:border-white/10 p-5 sm:p-7 space-y-4">
+                <div className="h-7 w-2/3 rounded bg-zinc-200 dark:bg-white/10" />
+                <div className="h-4 w-1/2 rounded bg-zinc-200 dark:bg-white/10" />
+                <div className="h-14 w-full rounded bg-zinc-200/70 dark:bg-white/[0.06]" />
+                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-zinc-200/80 dark:border-white/10">
+                  <div className="h-10 rounded bg-zinc-200/70 dark:bg-white/[0.06]" />
+                  <div className="h-10 rounded bg-zinc-200/70 dark:bg-white/[0.06]" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="h-10 rounded-xl bg-zinc-200/70 dark:bg-white/[0.06]" />
+                  ))}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/80 dark:border-white/10 p-5 sm:p-7 space-y-4">
+                <div className="h-5 w-40 rounded bg-zinc-200 dark:bg-white/10" />
+                <div className="flex gap-4 overflow-hidden">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="w-[180px] sm:w-[200px] shrink-0 rounded-xl border border-zinc-200/80 dark:border-white/10 overflow-hidden">
+                      <div className="aspect-square w-full bg-zinc-200 dark:bg-white/[0.08]" />
+                      <div className="p-3.5 space-y-2">
+                        <div className="h-4 w-3/4 mx-auto rounded bg-zinc-200 dark:bg-white/10" />
+                        <div className="h-4 w-1/2 mx-auto rounded bg-zinc-200 dark:bg-white/10" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/80 dark:border-white/10 overflow-hidden">
+              <div className="aspect-video w-full bg-zinc-200 dark:bg-white/[0.08]" />
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="h-8 w-32 rounded bg-zinc-200 dark:bg-white/10" />
+                <div className="h-12 w-full rounded-xl bg-zinc-200 dark:bg-white/10" />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -243,7 +293,7 @@ export default function BatchDescriptionPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-zinc-200/80 dark:border-white/10 text-xs">
                 <div className="flex items-start gap-2.5">
                   <Calendar className="h-4 w-4 text-[#873BFA] dark:text-[#B5EB00] shrink-0 mt-0.5" />
                   <div>
@@ -251,13 +301,6 @@ export default function BatchDescriptionPage() {
                     <div className="font-semibold text-[#15121C] dark:text-white mt-0.5">
                       {formatBatchDate(batch.startDate)} – {formatBatchDate(batch.endDate)}
                     </div>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Users className="h-4 w-4 text-[#873BFA] dark:text-[#B5EB00] shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-zinc-500 dark:text-white/45">Lead Faculty</div>
-                    <div className="font-semibold text-[#15121C] dark:text-white mt-0.5">{batch.faculty}</div>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
@@ -275,9 +318,12 @@ export default function BatchDescriptionPage() {
                 <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-white/55">
                   What&apos;s Included
                 </h2>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {batch.highlights.map((item) => (
-                    <li key={item} className="flex items-center gap-2 text-xs text-zinc-700 dark:text-white/85">
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {batch.highlights.map((item, idx) => (
+                    <li
+                      key={`${item}-${idx}`}
+                      className="flex items-center gap-2.5 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-[#FAFAFC] dark:bg-[#09090E] px-3 py-2.5 text-xs font-medium text-zinc-700 dark:text-white/85"
+                    >
                       <CheckCircle2 className="h-4 w-4 text-[#873BFA] dark:text-[#B5EB00] shrink-0" />
                       <span>{item}</span>
                     </li>
@@ -285,6 +331,84 @@ export default function BatchDescriptionPage() {
                 </ul>
               </div>
             </div>
+
+            {/* Know Your Faculty Section — Horizontal Scrollable Strip (1:1 Photo, Subject & Experience) */}
+            {batch.facultyProfiles && batch.facultyProfiles.length > 0 && (
+              <div className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/85 dark:border-white/10 p-5 sm:p-7 space-y-4 shadow-xs dark:shadow-none">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#873BFA] dark:text-[#B5EB00]">
+                      <Users className="h-3.5 w-3.5" />
+                      Faculty Team
+                    </div>
+                    <h2 className="text-lg font-bold text-[#15121C] dark:text-white mt-0.5">
+                      Know Your Faculty
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-white/10 text-[10px] font-bold text-zinc-600 dark:text-white/75">
+                      {batch.facultyProfiles.length} Mentor{batch.facultyProfiles.length === 1 ? "" : "s"}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => scrollFacultyStrip("left")}
+                        aria-label="Scroll faculty left"
+                        className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-white/15 bg-[#FAFAFC] dark:bg-[#09090E] hover:border-[#873BFA] flex items-center justify-center text-zinc-600 dark:text-white/75 cursor-pointer transition-colors"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollFacultyStrip("right")}
+                        aria-label="Scroll faculty right"
+                        className="h-8 w-8 rounded-lg border border-zinc-200 dark:border-white/15 bg-[#FAFAFC] dark:bg-[#09090E] hover:border-[#873BFA] flex items-center justify-center text-zinc-600 dark:text-white/75 cursor-pointer transition-colors"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  ref={facultyStripRef}
+                  className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+                >
+                  {batch.facultyProfiles.map((fac) => (
+                    <div
+                      key={fac.id}
+                      className="w-[180px] sm:w-[200px] shrink-0 snap-start rounded-xl border border-zinc-200/90 dark:border-white/10 bg-[#FAFAFC] dark:bg-[#09090E] overflow-hidden flex flex-col hover:border-[#873BFA]/60 transition-colors"
+                    >
+                      <div className="aspect-square w-full overflow-hidden border-b border-zinc-200/80 dark:border-white/10 bg-gradient-to-br from-[#873BFA]/15 to-[#B5EB00]/15 flex items-center justify-center">
+                        {fac.photoUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={fac.photoUrl}
+                            alt={fac.name}
+                            className="h-full w-full object-cover aspect-square"
+                          />
+                        ) : (
+                          <span className="text-2xl font-bold text-[#873BFA] dark:text-[#B5EB00]">
+                            {fac.name.slice(0, 2).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-3.5 space-y-1 text-center">
+                        <div className="text-sm font-bold text-[#15121C] dark:text-white truncate">
+                          {fac.name}
+                        </div>
+                        <div className="inline-block px-2 py-0.5 rounded-full bg-[#873BFA]/10 dark:bg-[#B5EB00]/15 text-[11px] font-semibold text-[#873BFA] dark:text-[#B5EB00] truncate max-w-full">
+                          {fac.subject || "Subject Faculty"}
+                        </div>
+                        <div className="text-[11px] font-medium text-zinc-500 dark:text-white/60 truncate pt-0.5">
+                          {fac.experience ? `${fac.experience} Experience` : "Experienced Educator"}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Free Demo Videos Section */}
             <div className="rounded-2xl bg-white dark:bg-[#121218] border border-zinc-200/85 dark:border-white/10 p-5 sm:p-7 space-y-5 shadow-xs dark:shadow-none">

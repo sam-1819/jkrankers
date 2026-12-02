@@ -53,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: "Category", href: "/management/batch-categories" },
       { label: "Batches", href: "/management/batches" },
+      { label: "Subjects", href: "/management/subjects" },
       { label: "Faculty", href: "/management/faculty" },
     ],
   },

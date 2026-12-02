@@ -5,7 +5,7 @@ import { AuthedRequest, hashPassword, requireAuth, signToken, verifyPassword } f
 
 export const authRouter = Router();
 
-// In-memory OTP store for dev; swap for Redis/SMS provider in production
+// Development-only OTP state; production requests fail until delivery is configured.
 const otpStore = new Map<string, { code: string; expiresAt: number }>();
 
 authRouter.post("/login", async (req, res) => {
@@ -73,18 +73,19 @@ authRouter.post("/otp/request", async (req, res) => {
     return;
   }
 
-  const otp = process.env.NODE_ENV === "production"
-    ? String(Math.floor(1000 + Math.random() * 9000))
-    : "1234";
+  if (process.env.NODE_ENV === "production") {
+    res.status(503).json({ error: "OTP delivery is not configured. Contact the administrator." });
+    return;
+  }
 
   otpStore.set(parsed.data.mobile, {
-    code: otp,
+    code: "1234",
     expiresAt: Date.now() + 5 * 60 * 1000,
   });
 
   res.json({
-    message: "OTP sent successfully",
-    ...(process.env.NODE_ENV !== "production" ? { devOtp: otp } : {}),
+    message: "Development OTP is ready.",
+    devOtp: "1234",
   });
 });
 

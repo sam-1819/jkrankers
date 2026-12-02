@@ -10,7 +10,7 @@ import {
 import { io } from "socket.io-client";
 import { WS_EVENTS } from "@jkrankers/shared";
 import { ClassVideoPlayer } from "@/components/ClassVideoPlayer";
-import { isStudentDemoMode, studentFetch } from "@/lib/api";
+import { getStudentToken, isStudentDemoMode, studentFetch } from "@/lib/api";
 
 interface LectureDetail {
   id: string;
@@ -64,7 +64,9 @@ export default function StudentLecturePage() {
   useEffect(() => {
     load();
     if (isStudentDemoMode()) return;
-    const socket = io(process.env.NEXT_PUBLIC_WS_URL || "http://localhost:4000");
+    const socket = io(process.env.NEXT_PUBLIC_WS_URL || "http://localhost:4000", {
+      auth: { token: getStudentToken() },
+    });
     socket.emit(WS_EVENTS.JOIN_CLASS, classId);
     socket.on(WS_EVENTS.SLIDE_CHANGED, load);
     socket.on(WS_EVENTS.DOUBT_UPDATED, load);

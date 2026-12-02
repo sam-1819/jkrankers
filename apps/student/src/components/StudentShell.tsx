@@ -13,9 +13,11 @@ import {
   MessageCircleQuestion,
   Sparkles,
   UserCircle,
+  WifiOff,
   X,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { isStudentDemoMode } from "@/lib/api";
 
 export type StudentNavSection =
   | "study"
@@ -315,10 +317,52 @@ export function StudentShell({
           </div>
         </header>
 
+        {/* Offline / Demo Mode Notice */}
+        {isStudentDemoMode() && (
+          <div className="bg-amber-500/10 border-b border-amber-500/25 px-4 sm:px-6 py-2 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Viewing offline demo data — live backend is not connected yet.
+            </span>
+          </div>
+        )}
+
         {/* Page Content */}
-        <main className="flex-1 w-full max-w-7xl px-4 sm:px-6 py-5 pb-10">
+        <main className="flex-1 w-full max-w-7xl px-4 sm:px-6 py-5 pb-24 lg:pb-10">
           {children}
         </main>
+
+        {/* Mobile Bottom Tab Bar */}
+        <nav
+          aria-label="Mobile navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#08080D]/95 backdrop-blur-xl border-t border-zinc-200 dark:border-white/10 px-2 py-1.5 grid grid-cols-4 gap-1"
+        >
+          {(
+            [
+              { key: "batches", label: "Batches", icon: <Layers className="h-4 w-4" /> },
+              { key: "study", label: "Study", icon: <Sparkles className="h-4 w-4" /> },
+              { key: "tests", label: "Tests", icon: <Award className="h-4 w-4" /> },
+              { key: "profile", label: "Profile", icon: <UserCircle className="h-4 w-4" /> },
+            ] as { key: StudentNavSection; label: string; icon: React.ReactNode }[]
+          ).map((item) => {
+            const isActive = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleNavClick(item.key)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer ${
+                  isActive
+                    ? "text-[#873BFA] dark:text-[#B5EB00] bg-[#873BFA]/10 dark:bg-white/[0.08]"
+                    : "text-zinc-500 dark:text-white/60"
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

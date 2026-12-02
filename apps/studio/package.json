@@ -5,7 +5,9 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "electron:build": "tsc electron/main.ts electron/preload.ts --outDir dist-electron --module commonjs --target ES2022 --esModuleInterop --skipLibCheck",
+    "electron:start": "npm run build && npm run electron:build && electron ."
   },
   "dependencies": {
     "@jkrankers/shared": "*",
